@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mój portfel giełdowy</title>
+<meta name="claude:search" content="Tracker portfela giełdowego: zapisywanie transakcji kupna i sprzedaży w PLN, USD i EUR, średnia cena zakupu, zainwestowany kapitał i wykres udziału pozycji. Ciemny motyw, eksport i import JSON.">
+<style>
+:root{color-scheme:dark;--bg:#0f1724;--panel:#182336;--line:#2b3a55;--text:#e8eef8;--mut:#93a4c0;--acc:#f2c14e;--buy:#4fd1a5;--sell:#ff7d7d;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:960px;margin:auto;padding:16px}
+header,.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+h1{font-size:1.5rem;margin:0}h2{font-size:1.1rem;margin:0 0 12px}
+section{background:var(--panel);border-radius:12px;padding:16px;margin-top:16px}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+label{display:grid;gap:4px;color:var(--mut);font-size:13px}
+input,select,button{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px;min-width:0}
+button{cursor:pointer}button.main{background:var(--acc);color:#1b1503;border:0;font-weight:600}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}
+th,td{padding:8px;text-align:right;border-bottom:1px solid var(--line)}th{color:var(--mut);font-weight:500}
+th:first-child,td:first-child{text-align:left}
+.Kupno{color:var(--buy)}.Sprzedaż{color:var(--sell)}.mut{color:var(--mut)}
+#total{font-size:2rem;font-weight:700;color:var(--acc)}
+#chart{display:flex;flex-wrap:wrap;gap:20px;align-items:center;margin-top:16px}
+#pie{width:170px;aspect-ratio:1;border-radius:50%;-webkit-mask:radial-gradient(transparent 52%,#000 53%);mask:radial-gradient(transparent 52%,#000 53%)}
+#legend div{display:flex;gap:8px;align-items:center}#legend i{width:12px;height:12px;border-radius:3px}
+th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕'}th[aria-sort=ascending]::after{content:' ▲'}th[aria-sort=descending]::after{content:' ▼'}
+.tabs{display:flex;gap:4px;overflow-x:auto;margin-top:12px;border-bottom:1px solid var(--line)}.tabs a{color:var(--mut);text-decoration:none;padding:10px 12px;white-space:nowrap;border-bottom:3px solid transparent}.tabs a[aria-current]{color:var(--text);border-color:var(--acc)}
+#hist{width:100%;height:260px;display:block;border-bottom:1px solid var(--line)}#hist *{vector-effect:non-scaling-stroke}
+.nm{text-align:left}#pos .nm input{width:180px}
+#sold input{width:90px}#sold .nm input{width:180px}
+#msg{min-height:1.4em;color:var(--acc);margin:8px 0 0}
+.fx input,#pos input{width:90px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Mój portfel</h1>
+<nav class="row"><button id="exp">Eksportuj</button><button id="imp">Importuj</button><input type="file" id="file" accept=".json,application/json" hidden></nav></header>
+<nav class="tabs"><a href="#portfel">Wartość portfela</a><a href="#dodaj">Dodaj transakcję</a><a href="#wykres">Wykres w czasie</a><a href="#transakcje">Transakcje</a><a href="#zakonczone">Zakończone</a></nav>
+<p id="msg" role="status"></p>
+<p class="mut" id="nbp" role="status"></p>
+
+<section data-tab="portfel">
+<div class="mut">Wartość rynkowa portfela</div><div id="total"></div><div class="mut" id="sub"></div>
+<div class="row fx" style="justify-content:flex-start;margin-top:8px">
+<label>Kurs USD → PLN<input id="usd" type="number" min="0.0001" step="any"></label>
+<label>Kurs EUR → PLN<input id="eur" type="number" min="0.0001" step="any"></label></div>
+<p class="mut">Kursy walut pobierane są z NBP (tabela A). Wartość i udziały liczone są wg cen obecnych wpisanych w tabeli. Koszt to GBP × kurs z dnia zakupu; „szac.” oznacza brak tych danych i przeliczenie po obecnym kursie.</p>
+<div id="chart"><div id="pie" role="img" aria-label="Udział pozycji"></div><div id="legend"></div></div>
+<p class="mut">Nagłówki ze znakiem ↕ sortują tabelę.</p>
+<div class="scroll"><table><thead><tr><th>Ticker</th><th class="nm">Nazwa</th><th>Ilość</th><th>Śr. cena</th><th>Cena obecna</th><th data-sort="val">Wartość obecna</th><th data-sort="gain">Zysk/strata</th><th data-sort="pct">Zysk %</th><th data-sort="days">Dni</th><th data-sort="perDay">Zysk/strata na dzień</th><th data-sort="pctDay">Zysk % na dzień</th><th data-sort="pcost">Kapitał</th><th>Udział</th><th>Zrealizowany wynik</th></tr></thead><tbody id="pos"></tbody></table></div>
+</section>
+
+<section data-tab="wykres" hidden><h2>Wykres w czasie</h2>
+<div id="hrange" class="mut"></div><svg id="hist" viewBox="0 0 600 260" preserveAspectRatio="none" role="img" aria-label="Wartość i kapitał w czasie"></svg><div id="hdates" class="row mut"></div>
+<p><span style="color:var(--acc)">● Wartość rynkowa</span> &nbsp; <span style="color:var(--buy)">● Zainwestowany kapitał</span></p>
+<p class="mut">Kapitał wynika z transakcji (z kwot GBP i kursów z dnia transakcji). Wartość rynkowa zapisuje się od teraz: jeden punkt dziennie, gdy zmienisz cenę i wszystkie pozycje mają ceny. Odświeżaj wszystkie ceny, bo niezmienione zostają stare.</p></section>
+
+<section data-tab="dodaj" hidden>
+<h2 id="ftitle">Dodaj transakcję</h2>
+<form id="form">
+<label>Typ<select name="type"><option>Kupno</option><option>Sprzedaż</option></select></label>
+<label>Ticker<input name="ticker" required maxlength="12" pattern="[A-Za-z0-9.\-]+" placeholder="np. CDR"></label>
+<label>Ilość<input name="qty" type="number" required min="0.000001" step="any"></label>
+<label>Cena za sztukę<input name="price" type="number" required min="0" step="any"></label>
+<label>Waluta<select name="cur"><option>PLN</option><option>USD</option><option>EUR</option></select></label>
+<label>Prowizja (pomijana, gdy podasz GBP)<input name="fee" type="number" min="0" step="any" value="0"></label>
+<label>Kwota w GBP z Degiro (z opłatami)<input name="gbp" type="number" min="0.01" step="any"></label>
+<label>Kurs GBP → PLN z dnia transakcji<input name="fx" type="number" min="0.0001" step="any"></label>
+<label>Data<input name="date" type="date" required></label>
+<button class="main" id="save">Dodaj</button>
+<button type="button" id="cancel" hidden>Anuluj edycję</button>
+</form>
+</section>
+
+<section data-tab="zakonczone" hidden><h2>Zakończone transakcje</h2>
+<p id="soldsum"></p>
+<p class="mut">Każda sprzedaż to jeden wiersz. „Ocena sprzedaży” porównuje cenę sprzedaży z ceną teraz. Wpisz aktualną cenę i sprawdź jej datę.</p>
+<div class="scroll"><table><thead><tr><th>Data sprzedaży</th><th>Ticker</th><th class="nm">Nazwa</th><th>Ilość</th><th>Cena sprzedaży</th><th>Cena teraz</th><th>Zmiana od sprzedaży</th><th>Ocena sprzedaży</th><th>Śr. zakup</th><th>Zysk/strata</th><th>Zysk %</th><th>Dni</th><th>Zysk/strata na dzień</th><th>Zysk % na dzień</th></tr></thead><tbody id="sold"></tbody></table></div></section>
+
+<section data-tab="transakcje" hidden><h2>Transakcje</h2>
+<div class="scroll"><table><thead><tr><th>Data</th><th>Typ</th><th>Ticker</th><th class="nm">Nazwa</th><th>Ilość</th><th>Cena</th><th>Prowizja</th><th>GBP</th><th>Kurs GBP</th><th>Kwota PLN</th><th>Akcje</th></tr></thead><tbody id="tx"></tbody></table></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id),F=$('form'),KEY='portfel-v1';
+let S={tx:[],usd:3.6,eur:4.25,px:{},hist:{},names:{}},edit=null,armed=null,locked=false,dl=null;
+const fmt=(n,d=2)=>n.toLocaleString('pl-PL',{maximumFractionDigits:d,minimumFractionDigits:d===2?2:0});
+const say=t=>$('msg').textContent=t;
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const valid=t=>t&&['Kupno','Sprzedaż'].includes(t.type)&&/^[A-Z0-9.\-]{1,12}$/.test(t.ticker)&&['PLN','USD','EUR'].includes(t.cur)&&/^\d{4}-\d\d-\d\d$/.test(t.date)&&Number.isFinite(t.qty)&&t.qty>0&&Number.isFinite(t.price)&&t.price>=0&&Number.isFinite(t.fee)&&t.fee>=0&&typeof t.id==='string'&&[t.gbp,t.fx].every(v=>v===undefined||Number.isFinite(v)&&v>0);
+
+// metoda średniej ceny; zwraca null, gdy sprzedaż przekracza stan
+function positions(list){
+  const p={},sales=[];
+  const sorted=[...list].sort((a,b)=>a.date.localeCompare(b.date)||(a.type==='Kupno'?0:1)-(b.type==='Kupno'?0:1));
+  for(const t of sorted){
+    const x=p[t.ticker+' '+t.cur]??={ticker:t.ticker,cur:t.cur,qty:0,cost:0,pcost:0,preal:0,est:false,real:0};
+    const R={PLN:1,USD:S.usd,EUR:S.eur}[t.cur],exact=t.gbp>0&&t.fx>0,guess=!exact&&t.cur!=='PLN',amt=exact?t.gbp*t.fx:(t.qty*t.price+(t.type==='Kupno'?t.fee:-t.fee))*R;
+    if(t.type==='Kupno'){if(!x.qty)x.since=t.date;x.qty+=t.qty;x.cost+=t.qty*t.price+t.fee;x.pcost+=amt;x.est||=guess}
+    else{
+      if(t.qty>x.qty+1e-9)return null;
+      const part=x.cost/x.qty*t.qty;
+      const ppart=x.pcost/x.qty*t.qty;
+      x.preal+=amt-ppart;x.pcost-=ppart;
+      sales.push({pgain:amt-ppart,pcost:ppart,est:x.est||guess,date:t.date,ticker:t.ticker,cur:t.cur,qty:t.qty,price:t.price,buy:part/t.qty,cost:part,gain:t.qty*t.price-t.fee-part,days:Math.round((Date.parse(t.date)-Date.parse(x.since))/864e5)});
+      x.real+=t.qty*t.price-t.fee-part;x.cost-=part;x.qty-=t.qty;
+      if(x.qty<1e-9){x.qty=0;x.cost=0;x.pcost=0;x.est=false}
+    }
+  }
+  return Object.assign(Object.values(p),{sales});
+}
+function persist(){
+  if(locked)return;
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch{say('Nie udało się zapisać w przeglądarce. Zrób eksport.')}
+}
+let sort=null;
+document.querySelectorAll('th[data-sort]').forEach(th=>{
+  th.tabIndex=0;
+  th.onclick=()=>{
+    const key=th.dataset.sort;sort={key,dir:sort?.key===key?-sort.dir:-1};
+    document.querySelectorAll('th[data-sort]').forEach(h=>h.removeAttribute('aria-sort'));
+    th.setAttribute('aria-sort',sort.dir>0?'ascending':'descending');render();
+  };
+  th.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();th.click()}};
+});
+function render(){
+  const P=positions(S.tx)||[],rate={PLN:1,USD:S.usd,EUR:S.eur};
+  P.forEach(x=>{const px=S.px[x.ticker+' '+x.cur];x.nopx=x.qty>0&&!(px>=0);x.pln=(x.nopx?x.pcost:x.qty?x.qty*px*rate[x.cur]:0)});
+  P.sort((a,b)=>b.pln-a.pln);
+  const sum=P.reduce((s,x)=>s+x.pln,0);
+  $('total').textContent=fmt(sum)+' PLN';
+  const cost=P.reduce((s,x)=>s+x.pcost,0),missing=P.filter(x=>x.nopx).map(x=>x.ticker);
+  $('sub').textContent=`Zainwestowane: ${fmt(cost)} PLN, zysk/strata: ${fmt(sum-cost)} PLN.`+(missing.length?` Brak ceny obecnej (${missing.join(', ')}), więc liczone po koszcie zakupu.`:'');
+  let at=0;const stops=[];$('legend').innerHTML='';
+  P.forEach((x,i)=>{
+    x.share=sum?x.pln/sum*100:0;
+    if(!x.qty||!sum)return;
+    const c=`hsl(${(42+i*137)%360} 70% 62%)`;
+    stops.push(`${c} ${at}% ${at+=x.share}%`);
+    $('legend').insertAdjacentHTML('beforeend',`<div><i style="background:${c}"></i>${x.ticker} (${x.cur}) ${fmt(x.share)}%</div>`);
+  });
+  $('chart').hidden=!stops.length;
+  $('pie').style.background=`conic-gradient(${stops.join()})`;
+  const now=Date.parse(today()),money=(v,c)=>v===null?'–':`<span class="${v<0?'Sprzedaż':'Kupno'}">${fmt(v)} ${c}</span>`;
+  P.forEach(x=>{
+    const px=S.px[x.ticker+' '+x.cur];
+    x.val=x.qty&&px>=0?x.qty*px*rate[x.cur]:null;
+    x.gain=x.val===null?null:x.val-x.pcost;
+    x.pct=x.gain===null||!x.pcost?null:x.gain/x.pcost*100;
+    x.days=x.qty?Math.max(0,Math.round((now-Date.parse(x.since))/864e5)):null;
+    x.perDay=x.gain===null?null:x.gain/Math.max(1,x.days);
+    x.pctDay=x.pct===null?null:x.pct/Math.max(1,x.days);
+  });
+  // kwoty porównywane po przeliczeniu na PLN; puste zawsze na końcu
+  const key=x=>x[sort.key];
+  const rows=sort?[...P].sort((a,b)=>{const u=key(a),v=key(b);return u===null||v===null?(u===null)-(v===null):(u-v)*sort.dir}):P;
+  $('pos').innerHTML=rows.filter(x=>x.qty>0).map(x=>{
+    const k=x.ticker+' '+x.cur,px=S.px[k],{val,gain,days,pct}=x;
+    return `<tr><td>${x.ticker} <span class="mut">${x.cur}</span></td><td class="nm"><input data-n="${x.ticker}" value="${esc(nameOf(x.ticker,x.cur))}" maxlength="60" placeholder="dopisz nazwę" aria-label="Nazwa spółki ${x.ticker}"></td><td>${fmt(x.qty,6)}</td><td>${x.qty?fmt(x.cost/x.qty):'–'}</td><td>${x.qty?`<input type="number" min="0" step="any" data-k="${k}" value="${px??''}" placeholder="wpisz" aria-label="Cena obecna ${k}">`:'–'}</td><td>${val===null?'–':fmt(val)+' PLN'}</td><td>${money(gain,'PLN')}</td><td>${money(pct,'%')}</td><td>${days??'–'}</td><td>${money(gain===null?null:gain/Math.max(1,days),'PLN')}</td><td>${x.pctDay===null?'–':`<span class="${x.pctDay<0?'Sprzedaż':'Kupno'}">${fmt(x.pctDay,3)} %</span>`}</td><td>${fmt(x.pcost)} PLN${x.est?' <span class="mut">(szac.)</span>':''}</td><td>${fmt(x.share)}%</td><td class="${x.preal<0?'Sprzedaż':'Kupno'}">${fmt(x.preal)} PLN</td></tr>`}).join('')||'<tr><td colspan="14" class="mut">Brak otwartych pozycji. Kupno dodasz w zakładce „Dodaj transakcję”.</td></tr>';
+  $('tx').innerHTML=[...S.tx].sort((a,b)=>b.date.localeCompare(a.date)).map(t=>`<tr><td>${t.date}</td><td class="${t.type}">${t.type}</td><td>${t.ticker}</td><td class="nm">${esc(nameOf(t.ticker,t.cur))}</td><td>${fmt(t.qty,6)}</td><td>${fmt(t.price,4)} ${t.cur}</td><td>${fmt(t.fee)}</td><td>${t.gbp?fmt(t.gbp):'–'}</td><td>${t.fx?fmt(t.fx,4):'–'}</td><td>${t.gbp&&t.fx?fmt(t.gbp*t.fx):'uzupełnij'}</td><td><button data-e="${t.id}">Edytuj</button> <button data-d="${t.id}">${armed===t.id?'Na pewno usuń':'Usuń'}</button></td></tr>`).join('')||'<tr><td colspan="11" class="mut">Nie ma jeszcze transakcji.</td></tr>';
+  chart();
+  closed();
+}
+function closed(){
+  const sales=(positions(S.tx)?.sales||[]).reverse(),rate={PLN:1,USD:S.usd,EUR:S.eur};
+  const col=(v,text)=>`<span class="${v<0?'Sprzedaż':'Kupno'}">${text}</span>`;
+  const total=sales.reduce((s,x)=>s+x.pgain,0);
+  $('soldsum').innerHTML=sales.length?`Zrealizowany wynik: ${col(total,fmt(total)+' PLN')} ${sales.some(x=>x.est)?'(częściowo szacunek)':''}`:'';
+  $('sold').innerHTML=sales.map(x=>{
+    const k=x.ticker+' '+x.cur,px=S.px[k],has=px>=0,d=Math.max(1,x.days),pct=x.pcost?x.pgain/x.pcost*100:null;
+    const move=has&&x.price?(px-x.price)/x.price*100:null,diff=has?(x.price-px)*x.qty*rate[x.cur]:null;
+    const verdict=diff===null?'wpisz cenę':Math.abs(diff)<0.005?'bez zmian':col(diff,diff>0?`Dobrze, uniknięty spadek ${fmt(diff)} PLN`:`Za wcześnie, umknęło ${fmt(-diff)} PLN`);
+    return `<tr><td>${x.date}</td><td>${x.ticker} <span class="mut">${x.cur}</span></td><td class="nm"><input data-n="${x.ticker}" value="${esc(nameOf(x.ticker,x.cur))}" maxlength="60" placeholder="dopisz nazwę" aria-label="Nazwa spółki ${x.ticker}"></td><td>${fmt(x.qty,6)}</td><td>${fmt(x.price)}</td><td><input type="number" min="0" step="any" data-k="${k}" value="${px??''}" aria-label="Cena teraz ${k}"><div class="mut">${has?'z '+esc(S.pxd?.[k]||'nieznanej daty'):''}</div></td><td>${move===null?'–':fmt(move)+' %'}</td><td>${verdict}</td><td>${fmt(x.buy)}</td><td>${col(x.pgain,fmt(x.pgain)+' PLN'+(x.est?' (szac.)':''))}</td><td>${pct===null?'–':col(pct,fmt(pct)+' %')}</td><td>${x.days}</td><td>${col(x.pgain,fmt(x.pgain/d)+' PLN')}</td><td>${pct===null?'–':col(pct,fmt(pct/d,3)+' %')}</td></tr>`;
+  }).join('')||'<tr><td colspan="14" class="mut">Nie ma jeszcze sprzedaży.</td></tr>';
+}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const cleanNames=n=>Object.fromEntries(Object.entries(n||{}).filter(([,v])=>typeof v==='string'));
+const KNOWN=Object.fromEntries('AAPL:Apple|MSFT:Microsoft|NVDA:NVIDIA|AMZN:Amazon|GOOGL:Alphabet (A)|GOOG:Alphabet (C)|META:Meta Platforms|TSLA:Tesla|AVGO:Broadcom|AMD:AMD|INTC:Intel|QCOM:Qualcomm|MU:Micron|TSM:TSMC|ASML:ASML|ORCL:Oracle|CRM:Salesforce|ADBE:Adobe|NFLX:Netflix|IBM:IBM|CSCO:Cisco|PLTR:Palantir|UBER:Uber|ABNB:Airbnb|SHOP:Shopify|PYPL:PayPal|COIN:Coinbase|V:Visa|MA:Mastercard|JPM:JPMorgan Chase|BAC:Bank of America|GS:Goldman Sachs|BRK.B:Berkshire Hathaway|KO:Coca-Cola|PEP:PepsiCo|MCD:McDonald’s|SBUX:Starbucks|NKE:Nike|DIS:Walt Disney|WMT:Walmart|COST:Costco|HD:Home Depot|PG:Procter & Gamble|JNJ:Johnson & Johnson|PFE:Pfizer|LLY:Eli Lilly|UNH:UnitedHealth|MRK:Merck|XOM:Exxon Mobil|CVX:Chevron|BA:Boeing|CAT:Caterpillar|GE:GE Aerospace|F:Ford|GM:General Motors|T:AT&T|VZ:Verizon|O:Realty Income|SPY:SPDR S&P 500 ETF|VOO:Vanguard S&P 500 ETF|QQQ:Invesco QQQ ETF'.split('|').map(p=>p.split(':')));
+const nameOf=(t,cur)=>S.names[t]||(cur==='USD'&&KNOWN[t])||'';
+const cleanHist=h=>Object.fromEntries(Object.entries(h||{}).filter(([d,p])=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(p?.v)&&Number.isFinite(p?.c)));
+const costPLN=list=>(positions(list)||[]).reduce((s,x)=>s+x.pcost,0);
+function snap(){
+  const open=(positions(S.tx)||[]).filter(x=>x.qty>0),key=x=>x.ticker+' '+x.cur;
+  if(!open.length||!open.every(x=>S.px[key(x)]>=0)){delete S.hist[today()];return}
+  S.hist[today()]={v:open.reduce((s,x)=>s+x.qty*S.px[key(x)]*({PLN:1,USD:S.usd,EUR:S.eur})[x.cur],0),c:costPLN(S.tx)};
+}
+function chart(){
+  const now=today(),dates=[...new Set([...S.tx.map(t=>t.date),now])].filter(d=>d<=now).sort();
+  const cost=dates.map(d=>[Date.parse(d),costPLN(S.tx.filter(t=>t.date<=d))]);
+  const val=Object.entries(cleanHist(S.hist)).sort().map(([d,p])=>[Date.parse(d),p.v]);
+  if(!S.tx.length){$('hist').innerHTML='';$('hdates').innerHTML='';$('hrange').textContent='Dodaj transakcje, aby zobaczyć wykres.';return}
+  const all=[...cost,...val],t0=Math.min(...all.map(p=>p[0])),t1=Math.max(...all.map(p=>p[0])),max=Math.max(...all.map(p=>p[1]))||1;
+  const X=t=>t1===t0?300:6+(t-t0)/(t1-t0)*588,Y=v=>252-v/max*240;
+  const step=cost.map((p,i)=>(i?`H${X(p[0])}V${Y(p[1])}`:`M${X(p[0])},${Y(p[1])}`)).join('');
+  const line=val.map((p,i)=>`${i?'L':'M'}${X(p[0])},${Y(p[1])}`).join('');
+  $('hist').innerHTML=`<path d="${step}" fill="none" stroke="var(--buy)" stroke-width="2"/><path d="${line}" fill="none" stroke="var(--acc)" stroke-width="2"/>`+val.map(p=>`<path d="M${X(p[0])},${Y(p[1])}h0" stroke="var(--acc)" stroke-width="8" stroke-linecap="round"/>`).join('');
+  $('hrange').textContent=`Skala: od 0 do ${fmt(max)} PLN`;
+  $('hdates').innerHTML=`<span>${new Date(t0).toISOString().slice(0,10)}</span><span>${new Date(t1).toISOString().slice(0,10)}</span>`;
+}
+function route(){
+  const tabs=['portfel','dodaj','wykres','transakcje','zakonczone'],h=location.hash.slice(1),cur=tabs.includes(h)?h:'portfel';
+  document.querySelectorAll('[data-tab]').forEach(s=>s.hidden=s.dataset.tab!==cur);
+  document.querySelectorAll('.tabs a').forEach(a=>a.hash==='#'+cur?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+}
+addEventListener('hashchange',route);route();
+function reset(){edit=null;F.reset();F.date.value=today();$('ftitle').textContent='Dodaj transakcję';$('save').textContent='Dodaj';$('cancel').hidden=true}
+function commit(list,ok){
+  if(!positions(list)){say('Nie zapisano: sprzedaż byłaby większa niż liczba posiadanych akcji na ten dzień.');return false}
+  S.tx=list;armed=null;if(S.hist[today()])snap();persist();render();say(ok);return true;
+}
+F.onsubmit=e=>{
+  e.preventDefault();
+  const d=Object.fromEntries(new FormData(F));
+  const t={id:edit||Date.now().toString(36)+Math.random().toString(36).slice(2),type:d.type,ticker:d.ticker.trim().toUpperCase(),qty:+d.qty,price:+d.price,cur:d.cur,fee:+d.fee||0,date:d.date};
+  if(d.gbp&&!d.fx)return say('Podaj i kwotę w GBP, i kurs GBP → PLN.');
+  if(d.gbp){t.gbp=+d.gbp;t.fx=+d.fx}
+  if(!valid(t))return say('Sprawdź pola formularza.');
+  const was=edit;
+  if(commit(edit?S.tx.map(x=>x.id===edit?t:x):[...S.tx,t],'Transakcja zapisana.')){reset();if(was)location.hash='transakcje'}
+};
+$('cancel').onclick=reset;
+$('tx').onclick=e=>{
+  const {e:ed,d:del}=e.target.dataset;
+  if(ed){
+    const t=S.tx.find(x=>x.id===ed);edit=ed;
+    for(const k of ['type','ticker','qty','price','cur','fee','date'])F[k].value=t[k];
+    F.gbp.value=t.gbp??'';F.fx.value=t.fx??'';if(!t.fx)F.date.onchange?.();
+    $('ftitle').textContent='Edytuj transakcję';$('save').textContent='Zapisz zmiany';$('cancel').hidden=false;
+    location.hash='dodaj';
+  }else if(del){
+    if(armed!==del){armed=del;return render()}
+    if(commit(S.tx.filter(x=>x.id!==del),'Usunięto transakcję.')&&edit===del)reset();
+  }
+};
+$('pos').onchange=e=>{
+  const {n}=e.target.dataset;
+  if(n){
+    const name=e.target.value.trim();
+    if(name)S.names[n]=name;else delete S.names[n];
+    persist();setTimeout(()=>{const next=document.activeElement?.dataset?.k;render();if(next)document.querySelector(`[data-k="${next}"]`)?.focus()});return;
+  }
+  const {k}=e.target.dataset,v=e.target.value;if(!k)return;
+  if(v!==''&&+v>=0)S.px[k]=+v;else delete S.px[k];
+  (S.pxd??={})[k]=today();
+  const box=e.currentTarget.id;
+  snap();persist();
+  setTimeout(()=>{const next=document.activeElement?.dataset?.k;render();if(next)document.querySelector(`#${box} [data-k="${next}"]`)?.focus()});
+};
+$('sold').onchange=$('pos').onchange;
+for(const k of ['usd','eur'])$(k).onchange=e=>{const v=+e.target.value;if(v>0){S[k]=v;if(S.hist[today()])snap();persist();render()}else e.target.value=S[k]};
+window.claude?.use?.('downloads').then(d=>dl=d);
+$('exp').onclick=async()=>{
+  const data=JSON.stringify(S,null,2),filename=`portfel-${today()}.json`;
+  try{
+    if(dl)await dl.save({filename,data});
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=filename;a.click()}
+    say('Kopia przygotowana. Sprawdź, czy plik jest w pobranych.');
+  }catch{say('Eksport anulowany lub nieudany.')}
+};
+let pending=null;
+$('imp').onclick=()=>{
+  if(pending){
+    if(commit(pending.tx,'Zaimportowano kopię.')){S.usd=pending.usd;S.eur=pending.eur;S.px=pending.px;S.hist=pending.hist;S.names=pending.names;S.pxd=pending.pxd;locked=false;persist();$('usd').value=S.usd;$('eur').value=S.eur;render();reset()}
+    pending=null;$('imp').textContent='Importuj';return;
+  }
+  $('file').click();
+};
+$('file').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const o=JSON.parse(await f.text());
+    if(!Array.isArray(o.tx)||!o.tx.every(valid)||!o.tx.every(t=>/^[a-z0-9]+$/.test(t.id))||!(o.usd>0)||!(o.eur>0)||!positions(o.tx))throw 0;
+    pending={pxd:cleanNames(o.pxd),names:cleanNames(o.names),hist:cleanHist(o.hist),tx:o.tx,usd:+o.usd,eur:+o.eur,px:Object.fromEntries(Object.entries(o.px||{}).filter(([,v])=>Number.isFinite(v)&&v>=0))};
+    $('imp').textContent='Zastąp dane';
+    say(`Plik ma ${o.tx.length} transakcji. Kliknij „Zastąp dane”, aby nadpisać obecne.`);
+  }catch{say('To nie jest poprawna kopia portfela.')}
+};
+try{
+  const raw=localStorage.getItem(KEY);
+  if(raw){const o=JSON.parse(raw);if(!o.tx.every(valid))throw 0;S=o;S.px??={};S.hist??={};S.names??={}}
+}catch{locked=true;say('Nie można odczytać zapisanych danych. Nic nie nadpisuję; zaimportuj kopię.')}
+$('usd').value=S.usd;$('eur').value=S.eur;reset();render();
+
+async function nbp(code,date){
+  const from=new Date(Date.parse(date)-14*864e5).toISOString().slice(0,10);
+  const r=await fetch(`https://api.nbp.pl/api/exchangerates/rates/A/${code}/${from}/${date}/?format=json`);
+  if(!r.ok)throw new Error(r.status);
+  return (await r.json()).rates.at(-1);
+}
+async function current(){
+  try{
+    const [u,e]=await Promise.all([nbp('USD',today()),nbp('EUR',today())]);
+    S.usd=u.mid;S.eur=e.mid;$('usd').value=u.mid;$('eur').value=e.mid;
+    if(S.hist[today()])snap();persist();render();
+    $('nbp').textContent=`Kursy NBP z ${u.effectiveDate}.`;
+  }catch{$('nbp').textContent='Nie udało się pobrać kursów NBP. Możesz wpisać je ręcznie.'}
+}
+async function formRate(){
+  const date=F.date.value;F.fx.value='';
+  if(!date||date>today())return;
+  try{const r=await nbp('GBP',date);if(F.date.value===date&&!F.fx.value)F.fx.value=r.mid}
+  catch{say('Nie udało się pobrać kursu GBP, wpisz go ręcznie.')}
+}
+F.date.onchange=formRate;
+F.addEventListener('reset',()=>setTimeout(formRate));
+current();formRate();
+</script>
+</body>
+</html>
