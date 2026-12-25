@@ -50,7 +50,8 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <div class="mut">Wartość rynkowa portfela</div><div id="total"></div><div class="mut" id="sub"></div>
 <div class="row fx" style="justify-content:flex-start;margin-top:8px">
 <label>Kurs USD → PLN<input id="usd" type="number" min="0.0001" step="any"></label>
-<label>Kurs EUR → PLN<input id="eur" type="number" min="0.0001" step="any"></label></div>
+<label>Kurs GBP → PLN<input id="gbp" type="number" min="0.0001" step="any"></label>
+<label>Gotówka w GBP<input id="cash" type="number" min="0" step="any"></label></div>
 <p class="mut">Kursy walut pobierane są z NBP (tabela A). Wartość i udziały liczone są wg cen obecnych wpisanych w tabeli. Koszt to GBP × kurs z dnia zakupu; „szac.” oznacza brak tych danych i przeliczenie po obecnym kursie.</p>
 <div id="chart"><div id="pie" role="img" aria-label="Udział pozycji"></div><div id="legend"></div></div>
 <p class="mut">Nagłówki ze znakiem ↕ sortują tabelę.</p>
@@ -69,7 +70,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <label>Ticker<input name="ticker" required maxlength="12" pattern="[A-Za-z0-9.\-]+" placeholder="np. CDR"></label>
 <label>Ilość<input name="qty" type="number" required min="0.000001" step="any"></label>
 <label>Cena za sztukę<input name="price" type="number" required min="0" step="any"></label>
-<label>Waluta<select name="cur"><option>PLN</option><option>USD</option><option>EUR</option></select></label>
+<label>Waluta<select name="cur"><option>PLN</option><option>USD</option></select></label>
 <label>Prowizja (pomijana, gdy podasz GBP)<input name="fee" type="number" min="0" step="any" value="0"></label>
 <label>Kwota w GBP z Degiro (z opłatami)<input name="gbp" type="number" min="0.01" step="any"></label>
 <label>Total Fee w GBP (opcjonalnie, do średniej w USD)<input name="feegbp" type="number" min="0" step="any"></label>
@@ -100,7 +101,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 </main>
 <script>
 const $=id=>document.getElementById(id),F=$('form'),KEY='portfel-v1';
-let S={tx:[],usd:3.6,eur:4.25,px:{},hist:{},names:{}},edit=null,armed=null,locked=false,dl=null;
+let S={tx:[],usd:3.6,gbp:4.9,cash:0,eur:4.25,px:{},hist:{},names:{}},edit=null,armed=null,locked=false,dl=null;
 const fmt=(n,d=2)=>n.toLocaleString('pl-PL',{maximumFractionDigits:d,minimumFractionDigits:d===2?2:0});
 const say=t=>$('msg').textContent=t;
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
@@ -165,9 +166,10 @@ function render(){
   P.forEach(x=>{const px=S.px[x.ticker+' '+x.cur];x.nopx=x.qty>0&&!(px>=0);x.pln=(x.nopx?x.pcost:x.qty?x.qty*px*rate[x.cur]:0)});
   P.sort((a,b)=>b.pln-a.pln);
   const sum=P.reduce((s,x)=>s+x.pln,0);
-  $('total').textContent=fmt(sum)+' PLN';
+  const cash=S.cash*S.gbp;
+  $('total').textContent=fmt(sum+cash)+' PLN';
   const cost=P.reduce((s,x)=>s+x.pcost,0),missing=P.filter(x=>x.nopx).map(x=>x.ticker);
-  $('sub').textContent=`Zainwestowane: ${fmt(cost)} PLN, zysk/strata: ${fmt(sum-cost)} PLN.`+(missing.length?` Brak ceny obecnej (${missing.join(', ')}), więc liczone po koszcie zakupu.`:'');
+  $('sub').textContent=`Akcje: ${fmt(sum)} PLN, gotówka: £${fmt(S.cash)} = ${fmt(cash)} PLN. Zainwestowane: ${fmt(cost)} PLN, zysk/strata: ${fmt(sum-cost)} PLN.`+(missing.length?` Brak ceny obecnej (${missing.join(', ')}), więc liczone po koszcie zakupu.`:'');
   let at=0;const stops=[];$('legend').innerHTML='';
   P.forEach((x,i)=>{
     x.share=sum?x.pln/sum*100:0;
@@ -337,7 +339,8 @@ $('wsave').onclick=()=>{
   snap();persist();render();
   say(S.hist[today()]?'Zapisano dzisiejszą wartość portfela.':'Nie zapisano: uzupełnij ceny obecne wszystkich posiadanych akcji.');
 };
-for(const k of ['usd','eur'])$(k).onchange=e=>{const v=+e.target.value;if(v>0){S[k]=v;if(S.hist[today()])snap();persist();render()}else e.target.value=S[k]};
+$('cash').onchange=e=>{S.cash=Math.max(0,+e.target.value||0);e.target.value=S.cash;persist();render()};
+for(const k of ['usd','gbp'])$(k).onchange=e=>{const v=+e.target.value;if(v>0){S[k]=v;if(S.hist[today()])snap();persist();render()}else e.target.value=S[k]};
 window.claude?.use?.('downloads').then(d=>dl=d);
 $('exp').onclick=async()=>{
   const data=JSON.stringify(S,null,2),filename=`portfel-${today()}.json`;
@@ -350,7 +353,7 @@ $('exp').onclick=async()=>{
 let pending=null;
 $('imp').onclick=()=>{
   if(pending){
-    if(commit(pending.tx,'Zaimportowano kopię.')){S.usd=pending.usd;S.eur=pending.eur;S.px=pending.px;S.hist=pending.hist;S.names=pending.names;S.pxd=pending.pxd;locked=false;persist();$('usd').value=S.usd;$('eur').value=S.eur;render();reset()}
+    if(commit(pending.tx,'Zaimportowano kopię.')){S.usd=pending.usd;S.gbp=pending.gbp||S.gbp;S.cash=pending.cash;S.eur=pending.eur;S.px=pending.px;S.hist=pending.hist;S.names=pending.names;S.pxd=pending.pxd;locked=false;persist();$('usd').value=S.usd;$('gbp').value=S.gbp;$('cash').value=S.cash;render();reset()}
     pending=null;$('imp').textContent='Importuj';return;
   }
   $('file').click();
@@ -360,16 +363,16 @@ $('file').onchange=async e=>{
   try{
     const o=JSON.parse(await f.text());
     if(!Array.isArray(o.tx)||!o.tx.every(valid)||!o.tx.every(t=>/^[a-z0-9]+$/.test(t.id))||!(o.usd>0)||!(o.eur>0)||!positions(o.tx))throw 0;
-    pending={pxd:cleanNames(o.pxd),names:cleanNames(o.names),hist:cleanHist(o.hist),tx:o.tx,usd:+o.usd,eur:+o.eur,px:Object.fromEntries(Object.entries(o.px||{}).filter(([,v])=>Number.isFinite(v)&&v>=0))};
+    pending={gbp:+o.gbp||0,cash:+o.cash||0,pxd:cleanNames(o.pxd),names:cleanNames(o.names),hist:cleanHist(o.hist),tx:o.tx,usd:+o.usd,eur:+o.eur,px:Object.fromEntries(Object.entries(o.px||{}).filter(([,v])=>Number.isFinite(v)&&v>=0))};
     $('imp').textContent='Zastąp dane';
     say(`Plik ma ${o.tx.length} transakcji. Kliknij „Zastąp dane”, aby nadpisać obecne.`);
   }catch{say('To nie jest poprawna kopia portfela.')}
 };
 try{
   const raw=localStorage.getItem(KEY);
-  if(raw){const o=JSON.parse(raw);if(!o.tx.every(valid))throw 0;S=o;S.px??={};S.hist??={};S.names??={}}
+  if(raw){const o=JSON.parse(raw);if(!o.tx.every(valid))throw 0;S=o;S.px??={};S.hist??={};S.names??={};S.gbp??=4.9;S.cash??=0}
 }catch{locked=true;say('Nie można odczytać zapisanych danych. Nic nie nadpisuję; zaimportuj kopię.')}
-$('usd').value=S.usd;$('eur').value=S.eur;reset();render();
+$('usd').value=S.usd;$('gbp').value=S.gbp;$('cash').value=S.cash;reset();render();
 
 async function nbp(code,date){
   const from=new Date(Date.parse(date)-14*864e5).toISOString().slice(0,10);
@@ -379,8 +382,8 @@ async function nbp(code,date){
 }
 async function current(){
   try{
-    const [u,e]=await Promise.all([nbp('USD',today()),nbp('EUR',today())]);
-    S.usd=u.mid;S.eur=e.mid;$('usd').value=u.mid;$('eur').value=e.mid;
+    const [u,e]=await Promise.all([nbp('USD',today()),nbp('GBP',today())]);
+    S.usd=u.mid;S.gbp=e.mid;$('usd').value=u.mid;$('gbp').value=e.mid;
     if(S.hist[today()])snap();persist();render();
     $('nbp').textContent=`Kursy NBP z ${u.effectiveDate}.`;
   }catch{$('nbp').textContent='Nie udało się pobrać kursów NBP. Możesz wpisać je ręcznie.'}
