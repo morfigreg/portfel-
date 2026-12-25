@@ -34,6 +34,8 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px}
 .tiles div{border:1px solid var(--line);border-radius:8px;padding:6px;min-height:58px;font-size:13px}
 .tiles .up{background:#14493a;border-color:var(--buy)}.tiles .down{background:#5a2430;border-color:var(--sell)}.tiles .now{outline:2px solid var(--acc)}
+#alert{background:#5a2430;border:1px solid var(--sell);border-radius:8px;padding:10px;margin-top:0}
+#pos tr.warn{background:#4a1f2a}
 #msg{min-height:1.4em;color:var(--acc);margin:8px 0 0}
 .fx input,#pos input{width:90px}
 </style>
@@ -47,6 +49,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <p class="mut" id="nbp" role="status"></p>
 
 <section data-tab="portfel">
+<p id="alert" role="alert" hidden></p>
 <div class="mut">Wartość rynkowa portfela</div><div id="total"></div><div class="mut" id="sub"></div>
 <div class="row fx" style="justify-content:flex-start;margin-top:8px">
 <label>Kurs USD → PLN<input id="usd" type="number" min="0.0001" step="any"></label>
@@ -165,19 +168,24 @@ function render(){
   const P=positions(S.tx)||[],rate={PLN:1,USD:S.usd,EUR:S.eur};
   P.forEach(x=>{const px=S.px[x.ticker+' '+x.cur];x.nopx=x.qty>0&&!(px>=0);x.pln=(x.nopx?x.pcost:x.qty?x.qty*px*rate[x.cur]:0)});
   P.sort((a,b)=>b.pln-a.pln);
-  const sum=P.reduce((s,x)=>s+x.pln,0);
+  const sum=P.reduce((s,x)=>s+x.pln,0),all=sum+S.cash*S.gbp;
   const cash=S.cash*S.gbp;
   $('total').textContent=fmt(sum+cash)+' PLN';
   const cost=P.reduce((s,x)=>s+x.pcost,0),missing=P.filter(x=>x.nopx).map(x=>x.ticker);
   $('sub').textContent=`Akcje: ${fmt(sum)} PLN, gotówka: £${fmt(S.cash)} = ${fmt(cash)} PLN. Zainwestowane: ${fmt(cost)} PLN, zysk/strata: ${fmt(sum-cost)} PLN.`+(missing.length?` Brak ceny obecnej (${missing.join(', ')}), więc liczone po koszcie zakupu.`:'');
   let at=0;const stops=[];$('legend').innerHTML='';
   P.forEach((x,i)=>{
-    x.share=sum?x.pln/sum*100:0;
-    if(!x.qty||!sum)return;
+    x.share=all?x.pln/all*100:0;
+    if(!x.qty||!all)return;
     const c=`hsl(${(42+i*137)%360} 70% 62%)`;
     stops.push(`${c} ${at}% ${at+=x.share}%`);
     $('legend').insertAdjacentHTML('beforeend',`<div><i style="background:${c}"></i>${x.ticker} (${x.cur}) ${fmt(x.share)}%</div>`);
   });
+  if(S.cash>0&&all){
+    const share=S.cash*S.gbp/all*100,c='#93a4c0';
+    stops.push(`${c} ${at}% ${at+=share}%`);
+    $('legend').insertAdjacentHTML('beforeend',`<div><i style="background:${c}"></i>Gotówka (GBP) ${fmt(share)}%</div>`);
+  }
   $('chart').hidden=!stops.length;
   $('pie').style.background=`conic-gradient(${stops.join()})`;
   const now=Date.parse(today()),money=(v,c)=>v===null?'–':`<span class="${v<0?'Sprzedaż':'Kupno'}">${fmt(v)} ${c}</span>`;
@@ -193,9 +201,12 @@ function render(){
   // kwoty porównywane po przeliczeniu na PLN; puste zawsze na końcu
   const key=x=>x[sort.key];
   const rows=sort?[...P].sort((a,b)=>{const u=key(a),v=key(b);return u===null||v===null?(u===null)-(v===null):(u-v)*sort.dir}):P;
+  const low=P.filter(x=>x.pct!==null&&x.pct<=-10);
+  $('alert').hidden=!low.length;
+  $('alert').textContent='⚠ Spadek o 10% lub więcej: '+low.map(x=>`${x.ticker} (${fmt(x.pct)}%)`).join(', ');
   $('pos').innerHTML=rows.filter(x=>x.qty>0).map(x=>{
     const k=x.ticker+' '+x.cur,px=S.px[k],{val,gain,days,pct}=x;
-    return `<tr><td>${x.ticker} <span class="mut">${x.cur}</span></td><td class="nm"><input data-n="${x.ticker}" value="${esc(nameOf(x.ticker,x.cur))}" maxlength="60" placeholder="dopisz nazwę" aria-label="Nazwa spółki ${x.ticker}"></td><td>${fmt(x.qty,6)}</td><td>${x.qty?fmt(x.cost/x.qty,4):'–'}</td><td>${x.qty?fmt(x.pcost/x.qty)+' PLN'+(x.est?' <span class="mut">(szac.)</span>':''):'–'}</td><td>${x.qty?`<input type="number" min="0" step="any" data-k="${k}" value="${px??''}" placeholder="wpisz" aria-label="Cena obecna ${k}">`:'–'}</td><td>${val===null?'–':fmt(val)+' PLN'}</td><td>${money(gain,'PLN')}</td><td>${money(pct,'%')}</td><td>${days??'–'}</td><td>${money(gain===null?null:gain/Math.max(1,days),'PLN')}</td><td>${x.pctDay===null?'–':`<span class="${x.pctDay<0?'Sprzedaż':'Kupno'}">${fmt(x.pctDay,3)} %</span>`}</td><td>${fmt(x.pcost)} PLN${x.est?' <span class="mut">(szac.)</span>':''}</td><td>${fmt(x.share)}%</td><td class="${x.preal<0?'Sprzedaż':'Kupno'}">${fmt(x.preal)} PLN</td></tr>`}).join('')||'<tr><td colspan="15" class="mut">Brak otwartych pozycji. Kupno dodasz w zakładce „Dodaj transakcję”.</td></tr>';
+    return `<tr class="${pct!==null&&pct<=-10?'warn':''}"><td>${pct!==null&&pct<=-10?'⚠ ':''}${x.ticker} <span class="mut">${x.cur}</span></td><td class="nm"><input data-n="${x.ticker}" value="${esc(nameOf(x.ticker,x.cur))}" maxlength="60" placeholder="dopisz nazwę" aria-label="Nazwa spółki ${x.ticker}"></td><td>${fmt(x.qty,6)}</td><td>${x.qty?fmt(x.cost/x.qty,4):'–'}</td><td>${x.qty?fmt(x.pcost/x.qty)+' PLN'+(x.est?' <span class="mut">(szac.)</span>':''):'–'}</td><td>${x.qty?`<input type="number" min="0" step="any" data-k="${k}" value="${px??''}" placeholder="wpisz" aria-label="Cena obecna ${k}">`:'–'}</td><td>${val===null?'–':fmt(val)+' PLN'}</td><td>${money(gain,'PLN')}</td><td>${money(pct,'%')}</td><td>${days??'–'}</td><td>${money(gain===null?null:gain/Math.max(1,days),'PLN')}</td><td>${x.pctDay===null?'–':`<span class="${x.pctDay<0?'Sprzedaż':'Kupno'}">${fmt(x.pctDay,3)} %</span>`}</td><td>${fmt(x.pcost)} PLN${x.est?' <span class="mut">(szac.)</span>':''}</td><td>${fmt(x.share)}%</td><td class="${x.preal<0?'Sprzedaż':'Kupno'}">${fmt(x.preal)} PLN</td></tr>`}).join('')||'<tr><td colspan="15" class="mut">Brak otwartych pozycji. Kupno dodasz w zakładce „Dodaj transakcję”.</td></tr>';
   $('tx').innerHTML=[...S.tx].sort((a,b)=>b.date.localeCompare(a.date)).map(t=>`<tr><td>${t.date}</td><td class="${t.type}">${t.type}</td><td>${t.ticker}</td><td class="nm">${esc(nameOf(t.ticker,t.cur))}</td><td>${fmt(t.qty,6)}</td><td>${fmt(t.price,4)} ${t.cur}</td><td>${fmt(t.fee)}</td><td>${t.gbp?fmt(t.gbp):'–'}</td><td>${t.fx?fmt(t.fx,4):'–'}</td><td>${t.gbp&&t.fx?fmt(t.gbp*t.fx):'uzupełnij'}</td><td><button data-e="${t.id}">Edytuj</button> <button data-d="${t.id}">${armed===t.id?'Na pewno usuń':'Usuń'}</button></td></tr>`).join('')||'<tr><td colspan="11" class="mut">Nie ma jeszcze transakcji.</td></tr>';
   chart();
   closed();
