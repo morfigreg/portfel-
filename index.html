@@ -51,7 +51,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <p class="mut">Kursy walut pobierane są z NBP (tabela A). Wartość i udziały liczone są wg cen obecnych wpisanych w tabeli. Koszt to GBP × kurs z dnia zakupu; „szac.” oznacza brak tych danych i przeliczenie po obecnym kursie.</p>
 <div id="chart"><div id="pie" role="img" aria-label="Udział pozycji"></div><div id="legend"></div></div>
 <p class="mut">Nagłówki ze znakiem ↕ sortują tabelę.</p>
-<div class="scroll"><table><thead><tr><th>Ticker</th><th class="nm">Nazwa</th><th>Ilość</th><th>Śr. cena</th><th>Cena obecna</th><th data-sort="val">Wartość obecna</th><th data-sort="gain">Zysk/strata</th><th data-sort="pct">Zysk %</th><th data-sort="days">Dni</th><th data-sort="perDay">Zysk/strata na dzień</th><th data-sort="pctDay">Zysk % na dzień</th><th data-sort="pcost">Kapitał</th><th>Udział</th><th>Zrealizowany wynik</th></tr></thead><tbody id="pos"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Ticker</th><th class="nm">Nazwa</th><th>Ilość</th><th>Śr. cena</th><th>Cena obecna</th><th data-sort="val">Wartość obecna</th><th data-sort="gain">Zysk/strata</th><th data-sort="pct">Zysk %</th><th data-sort="days">Dni sesyjne</th><th data-sort="perDay">Zysk/strata na dzień</th><th data-sort="pctDay">Zysk % na dzień</th><th data-sort="pcost">Kapitał</th><th>Udział</th><th>Zrealizowany wynik</th></tr></thead><tbody id="pos"></tbody></table></div>
 </section>
 
 <section data-tab="wykres" hidden><h2>Wykres w czasie</h2>
@@ -79,7 +79,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <section data-tab="zakonczone" hidden><h2>Zakończone transakcje</h2>
 <p id="soldsum"></p>
 <p class="mut">Każda sprzedaż to jeden wiersz. „Ocena sprzedaży” porównuje cenę sprzedaży z ceną teraz. Wpisz aktualną cenę i sprawdź jej datę.</p>
-<div class="scroll"><table><thead><tr><th>Data sprzedaży</th><th>Ticker</th><th class="nm">Nazwa</th><th>Ilość</th><th>Cena sprzedaży</th><th>Cena teraz</th><th>Zmiana od sprzedaży</th><th>Ocena sprzedaży</th><th>Śr. zakup</th><th>Zysk/strata</th><th>Zysk %</th><th>Dni</th><th>Zysk/strata na dzień</th><th>Zysk % na dzień</th></tr></thead><tbody id="sold"></tbody></table></div></section>
+<div class="scroll"><table><thead><tr><th>Data sprzedaży</th><th>Ticker</th><th class="nm">Nazwa</th><th>Ilość</th><th>Cena sprzedaży</th><th>Cena teraz</th><th>Zmiana od sprzedaży</th><th>Ocena sprzedaży</th><th>Śr. zakup</th><th>Zysk/strata</th><th>Zysk %</th><th>Dni sesyjne</th><th>Zysk/strata na dzień</th><th>Zysk % na dzień</th></tr></thead><tbody id="sold"></tbody></table></div></section>
 
 <section data-tab="transakcje" hidden><h2>Transakcje</h2>
 <div class="scroll"><table><thead><tr><th>Data</th><th>Typ</th><th>Ticker</th><th class="nm">Nazwa</th><th>Ilość</th><th>Cena</th><th>Prowizja</th><th>GBP</th><th>Kurs GBP</th><th>Kwota PLN</th><th>Akcje</th></tr></thead><tbody id="tx"></tbody></table></div>
@@ -94,6 +94,26 @@ const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOStr
 const valid=t=>t&&['Kupno','Sprzedaż'].includes(t.type)&&/^[A-Z0-9.\-]{1,12}$/.test(t.ticker)&&['PLN','USD','EUR'].includes(t.cur)&&/^\d{4}-\d\d-\d\d$/.test(t.date)&&Number.isFinite(t.qty)&&t.qty>0&&Number.isFinite(t.price)&&t.price>=0&&Number.isFinite(t.fee)&&t.fee>=0&&typeof t.id==='string'&&[t.gbp,t.fx].every(v=>v===undefined||Number.isFinite(v)&&v>0);
 
 // metoda średniej ceny; zwraca null, gdy sprzedaż przekracza stan
+// święta NYSE
+function holidays(y){
+  const d=(m,n)=>new Date(Date.UTC(y,m-1,n)),iso=x=>x.toISOString().slice(0,10);
+  const nth=(m,wd,n)=>d(m,1+(wd-d(m,1).getUTCDay()+7)%7+7*(n-1));
+  const obs=(m,n)=>{const x=d(m,n),w=x.getUTCDay();return d(m,n+(w===6?-1:w===0?1:0))};
+  const a=y%19,b=Math.floor(y/100),c=y%100,h=(19*a+b-Math.floor(b/4)-Math.floor((b-Math.floor((b+8)/25)+1)/3)+15)%30,l=(32+2*(b%4)+2*Math.floor(c/4)-h-c%4)%7,m=Math.floor((a+11*h+22*l)/451),em=Math.floor((h+l-7*m+114)/31),ed=(h+l-7*m+114)%31+1;
+  const list=[nth(1,1,3),nth(2,1,3),d(em,ed-2),d(5,31-(d(5,31).getUTCDay()+6)%7),obs(7,4),nth(9,1,1),nth(11,4,4),obs(12,25)];
+  if(d(1,1).getUTCDay()!==6)list.push(obs(1,1));
+  if(y>=2022)list.push(obs(6,19));
+  return new Set([...list.map(iso),'2025-01-09']);
+}
+// sesje po dniu "from" aż do "to" włącznie
+function sessions(from,to){
+  const cache={};let n=0;
+  for(let t=Date.parse(from)+864e5;t<=Date.parse(to);t+=864e5){
+    const x=new Date(t),w=x.getUTCDay(),y=x.getUTCFullYear();
+    if(w&&w<6&&!(cache[y]??=holidays(y)).has(x.toISOString().slice(0,10)))n++;
+  }
+  return n;
+}
 function positions(list){
   const p={},sales=[];
   const sorted=[...list].sort((a,b)=>a.date.localeCompare(b.date)||(a.type==='Kupno'?0:1)-(b.type==='Kupno'?0:1));
@@ -106,7 +126,7 @@ function positions(list){
       const part=x.cost/x.qty*t.qty;
       const ppart=x.pcost/x.qty*t.qty;
       x.preal+=amt-ppart;x.pcost-=ppart;
-      sales.push({pgain:amt-ppart,pcost:ppart,est:x.est||guess,date:t.date,ticker:t.ticker,cur:t.cur,qty:t.qty,price:t.price,buy:part/t.qty,cost:part,gain:t.qty*t.price-t.fee-part,days:Math.round((Date.parse(t.date)-Date.parse(x.since))/864e5)});
+      sales.push({pgain:amt-ppart,pcost:ppart,est:x.est||guess,date:t.date,ticker:t.ticker,cur:t.cur,qty:t.qty,price:t.price,buy:part/t.qty,cost:part,gain:t.qty*t.price-t.fee-part,days:sessions(x.since,t.date)});
       x.real+=t.qty*t.price-t.fee-part;x.cost-=part;x.qty-=t.qty;
       if(x.qty<1e-9){x.qty=0;x.cost=0;x.pcost=0;x.est=false}
     }
@@ -151,7 +171,7 @@ function render(){
     x.val=x.qty&&px>=0?x.qty*px*rate[x.cur]:null;
     x.gain=x.val===null?null:x.val-x.pcost;
     x.pct=x.gain===null||!x.pcost?null:x.gain/x.pcost*100;
-    x.days=x.qty?Math.max(0,Math.round((now-Date.parse(x.since))/864e5)):null;
+    x.days=x.qty?sessions(x.since,today()):null;
     x.perDay=x.gain===null?null:x.gain/Math.max(1,x.days);
     x.pctDay=x.pct===null?null:x.pct/Math.max(1,x.days);
   });
