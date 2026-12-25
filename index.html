@@ -31,6 +31,9 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 #hist{width:100%;height:260px;display:block;border-bottom:1px solid var(--line)}#hist *{vector-effect:non-scaling-stroke}
 .nm{text-align:left}#pos .nm input{width:180px}
 #sold input{width:90px}#sold .nm input{width:180px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px}
+.tiles div{border:1px solid var(--line);border-radius:8px;padding:6px;min-height:58px;font-size:13px}
+.tiles .up{background:#14493a;border-color:var(--buy)}.tiles .down{background:#5a2430;border-color:var(--sell)}.tiles .now{outline:2px solid var(--acc)}
 #msg{min-height:1.4em;color:var(--acc);margin:8px 0 0}
 .fx input,#pos input{width:90px}
 </style>
@@ -39,7 +42,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <main>
 <header><h1>Mój portfel</h1>
 <nav class="row"><button id="exp">Eksportuj</button><button id="imp">Importuj</button><input type="file" id="file" accept=".json,application/json" hidden></nav></header>
-<nav class="tabs"><a href="#portfel">Wartość portfela</a><a href="#dodaj">Dodaj transakcję</a><a href="#wykres">Wykres w czasie</a><a href="#transakcje">Transakcje</a><a href="#zakonczone">Zakończone</a></nav>
+<nav class="tabs"><a href="#portfel">Wartość portfela</a><a href="#dodaj">Dodaj transakcję</a><a href="#wykres">Wykres w czasie</a><a href="#transakcje">Transakcje</a><a href="#zakonczone">Zakończone</a><a href="#tygodnie">Tygodnie i miesiące</a></nav>
 <p id="msg" role="status"></p>
 <p class="mut" id="nbp" role="status"></p>
 
@@ -51,7 +54,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <p class="mut">Kursy walut pobierane są z NBP (tabela A). Wartość i udziały liczone są wg cen obecnych wpisanych w tabeli. Koszt to GBP × kurs z dnia zakupu; „szac.” oznacza brak tych danych i przeliczenie po obecnym kursie.</p>
 <div id="chart"><div id="pie" role="img" aria-label="Udział pozycji"></div><div id="legend"></div></div>
 <p class="mut">Nagłówki ze znakiem ↕ sortują tabelę.</p>
-<div class="scroll"><table><thead><tr><th>Ticker</th><th class="nm">Nazwa</th><th>Ilość</th><th>Śr. cena</th><th>Cena obecna</th><th data-sort="val">Wartość obecna</th><th data-sort="gain">Zysk/strata</th><th data-sort="pct">Zysk %</th><th data-sort="days">Dni sesyjne</th><th data-sort="perDay">Zysk/strata na dzień</th><th data-sort="pctDay">Zysk % na dzień</th><th data-sort="pcost">Kapitał</th><th>Udział</th><th>Zrealizowany wynik</th></tr></thead><tbody id="pos"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Ticker</th><th class="nm">Nazwa</th><th>Ilość</th><th>Śr. cena</th><th>Śr. koszt w PLN</th><th>Cena obecna</th><th data-sort="val">Wartość obecna</th><th data-sort="gain">Zysk/strata</th><th data-sort="pct">Zysk %</th><th data-sort="days">Dni sesyjne</th><th data-sort="perDay">Zysk/strata na dzień</th><th data-sort="pctDay">Zysk % na dzień</th><th data-sort="pcost">Kapitał</th><th>Udział</th><th>Zrealizowany wynik</th></tr></thead><tbody id="pos"></tbody></table></div>
 </section>
 
 <section data-tab="wykres" hidden><h2>Wykres w czasie</h2>
@@ -69,6 +72,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <label>Waluta<select name="cur"><option>PLN</option><option>USD</option><option>EUR</option></select></label>
 <label>Prowizja (pomijana, gdy podasz GBP)<input name="fee" type="number" min="0" step="any" value="0"></label>
 <label>Kwota w GBP z Degiro (z opłatami)<input name="gbp" type="number" min="0.01" step="any"></label>
+<label>Total Fee w GBP (opcjonalnie, do średniej w USD)<input name="feegbp" type="number" min="0" step="any"></label>
 <label>Kurs GBP → PLN z dnia transakcji<input name="fx" type="number" min="0.0001" step="any"></label>
 <label>Data<input name="date" type="date" required></label>
 <button class="main" id="save">Dodaj</button>
@@ -80,6 +84,15 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <p id="soldsum"></p>
 <p class="mut">Każda sprzedaż to jeden wiersz. „Ocena sprzedaży” porównuje cenę sprzedaży z ceną teraz. Wpisz aktualną cenę i sprawdź jej datę.</p>
 <div class="scroll"><table><thead><tr><th>Data sprzedaży</th><th>Ticker</th><th class="nm">Nazwa</th><th>Ilość</th><th>Cena sprzedaży</th><th>Cena teraz</th><th>Zmiana od sprzedaży</th><th>Ocena sprzedaży</th><th>Śr. zakup</th><th>Zysk/strata</th><th>Zysk %</th><th>Dni sesyjne</th><th>Zysk/strata na dzień</th><th>Zysk % na dzień</th></tr></thead><tbody id="sold"></tbody></table></div></section>
+
+<section data-tab="tygodnie" hidden><h2>Wynik tygodniami i miesiącami</h2>
+<label style="max-width:140px">Rok<select id="wy"></select></label>
+<p id="wsum"></p>
+<button type="button" class="main" id="wsave">Zapisz dzisiejszą wartość</button>
+<div id="weeks" class="tiles" style="margin-top:12px"></div>
+<h2 style="margin-top:20px">Miesiące</h2>
+<div id="months" class="tiles"></div>
+<p class="mut">Zmiana wartości portfela od poprzedniego zapisu, w PLN i procentach. Kupna i sprzedaże nie liczą się jako zysk ani strata. W piątek zaktualizuj ceny i kliknij przycisk powyżej.</p></section>
 
 <section data-tab="transakcje" hidden><h2>Transakcje</h2>
 <div class="scroll"><table><thead><tr><th>Data</th><th>Typ</th><th>Ticker</th><th class="nm">Nazwa</th><th>Ilość</th><th>Cena</th><th>Prowizja</th><th>GBP</th><th>Kurs GBP</th><th>Kwota PLN</th><th>Akcje</th></tr></thead><tbody id="tx"></tbody></table></div>
@@ -180,10 +193,52 @@ function render(){
   const rows=sort?[...P].sort((a,b)=>{const u=key(a),v=key(b);return u===null||v===null?(u===null)-(v===null):(u-v)*sort.dir}):P;
   $('pos').innerHTML=rows.filter(x=>x.qty>0).map(x=>{
     const k=x.ticker+' '+x.cur,px=S.px[k],{val,gain,days,pct}=x;
-    return `<tr><td>${x.ticker} <span class="mut">${x.cur}</span></td><td class="nm"><input data-n="${x.ticker}" value="${esc(nameOf(x.ticker,x.cur))}" maxlength="60" placeholder="dopisz nazwę" aria-label="Nazwa spółki ${x.ticker}"></td><td>${fmt(x.qty,6)}</td><td>${x.qty?fmt(x.cost/x.qty):'–'}</td><td>${x.qty?`<input type="number" min="0" step="any" data-k="${k}" value="${px??''}" placeholder="wpisz" aria-label="Cena obecna ${k}">`:'–'}</td><td>${val===null?'–':fmt(val)+' PLN'}</td><td>${money(gain,'PLN')}</td><td>${money(pct,'%')}</td><td>${days??'–'}</td><td>${money(gain===null?null:gain/Math.max(1,days),'PLN')}</td><td>${x.pctDay===null?'–':`<span class="${x.pctDay<0?'Sprzedaż':'Kupno'}">${fmt(x.pctDay,3)} %</span>`}</td><td>${fmt(x.pcost)} PLN${x.est?' <span class="mut">(szac.)</span>':''}</td><td>${fmt(x.share)}%</td><td class="${x.preal<0?'Sprzedaż':'Kupno'}">${fmt(x.preal)} PLN</td></tr>`}).join('')||'<tr><td colspan="14" class="mut">Brak otwartych pozycji. Kupno dodasz w zakładce „Dodaj transakcję”.</td></tr>';
+    return `<tr><td>${x.ticker} <span class="mut">${x.cur}</span></td><td class="nm"><input data-n="${x.ticker}" value="${esc(nameOf(x.ticker,x.cur))}" maxlength="60" placeholder="dopisz nazwę" aria-label="Nazwa spółki ${x.ticker}"></td><td>${fmt(x.qty,6)}</td><td>${x.qty?fmt(x.cost/x.qty,4):'–'}</td><td>${x.qty?fmt(x.pcost/x.qty)+' PLN'+(x.est?' <span class="mut">(szac.)</span>':''):'–'}</td><td>${x.qty?`<input type="number" min="0" step="any" data-k="${k}" value="${px??''}" placeholder="wpisz" aria-label="Cena obecna ${k}">`:'–'}</td><td>${val===null?'–':fmt(val)+' PLN'}</td><td>${money(gain,'PLN')}</td><td>${money(pct,'%')}</td><td>${days??'–'}</td><td>${money(gain===null?null:gain/Math.max(1,days),'PLN')}</td><td>${x.pctDay===null?'–':`<span class="${x.pctDay<0?'Sprzedaż':'Kupno'}">${fmt(x.pctDay,3)} %</span>`}</td><td>${fmt(x.pcost)} PLN${x.est?' <span class="mut">(szac.)</span>':''}</td><td>${fmt(x.share)}%</td><td class="${x.preal<0?'Sprzedaż':'Kupno'}">${fmt(x.preal)} PLN</td></tr>`}).join('')||'<tr><td colspan="15" class="mut">Brak otwartych pozycji. Kupno dodasz w zakładce „Dodaj transakcję”.</td></tr>';
   $('tx').innerHTML=[...S.tx].sort((a,b)=>b.date.localeCompare(a.date)).map(t=>`<tr><td>${t.date}</td><td class="${t.type}">${t.type}</td><td>${t.ticker}</td><td class="nm">${esc(nameOf(t.ticker,t.cur))}</td><td>${fmt(t.qty,6)}</td><td>${fmt(t.price,4)} ${t.cur}</td><td>${fmt(t.fee)}</td><td>${t.gbp?fmt(t.gbp):'–'}</td><td>${t.fx?fmt(t.fx,4):'–'}</td><td>${t.gbp&&t.fx?fmt(t.gbp*t.fx):'uzupełnij'}</td><td><button data-e="${t.id}">Edytuj</button> <button data-d="${t.id}">${armed===t.id?'Na pewno usuń':'Usuń'}</button></td></tr>`).join('')||'<tr><td colspan="11" class="mut">Nie ma jeszcze transakcji.</td></tr>';
   chart();
   closed();
+  weeks();
+}
+function isoWeek(date){
+  const t=new Date(date);t.setUTCDate(t.getUTCDate()+3-(t.getUTCDay()+6)%7);
+  const y=t.getUTCFullYear();return {y,w:1+Math.floor((t-Date.UTC(y,0,1))/6048e5)};
+}
+// wynik tygodnia = zmiana wartości między ostatnimi zapisami, bez wpłat i wypłat z transakcji
+function weekly(period=isoWeek){
+  const R={PLN:1,USD:S.usd,EUR:S.eur},last={};
+  for(const [d,p] of Object.entries(cleanHist(S.hist)).sort()){const k=period(d);last[k.y+'-'+k.w]={d,v:p.v,...k}}
+  const list=Object.values(last);
+  return list.slice(1).map((b,i)=>{
+    const a=list[i];let buy=0,sell=0;
+    for(const t of S.tx)if(t.date>a.d&&t.date<=b.d){
+      const amt=t.gbp>0&&t.fx>0?t.gbp*t.fx:(t.qty*t.price+(t.type==='Kupno'?t.fee:-t.fee))*R[t.cur];
+      if(t.type==='Kupno')buy+=amt;else sell+=amt;
+    }
+    const gain=b.v-a.v-buy+sell,base=a.v+buy;
+    return {...b,gain,pct:base?gain/base*100:0,from:a.d};
+  });
+}
+function weeks(){
+  const all=weekly(),now=isoWeek(today()),sel=$('wy');
+  const monthly=weekly(d=>({y:+d.slice(0,4),w:+d.slice(5,7)}));
+  const years=[...new Set([now.y,...all.map(x=>x.y),...monthly.map(x=>x.y)])].sort((a,b)=>b-a);
+  const year=years.includes(+sel.value)?+sel.value:now.y;
+  sel.innerHTML=years.map(y=>`<option>${y}</option>`).join('');sel.value=year;
+  const map=Object.fromEntries(all.filter(x=>x.y===year).map(x=>[x.w,x])),v=Object.values(map);
+  const sign=n=>(n>0?'+':'')+fmt(n);
+  $('wsum').textContent=v.length?`Tygodnie na plusie: ${v.filter(x=>x.gain>0).length}, na minusie: ${v.filter(x=>x.gain<0).length}`:'Pierwszy wynik pojawi się po zapisaniu wartości w dwóch różnych tygodniach.';
+  $('weeks').innerHTML=Array.from({length:isoWeek(`${year}-12-28`).w},(_,i)=>{
+    const w=i+1,x=map[w],start=new Date(Date.UTC(year,0,4));
+    start.setUTCDate(start.getUTCDate()-(start.getUTCDay()+6)%7+i*7);
+    const cls=(x?.gain>0?'up':x?.gain<0?'down':'')+(year===now.y&&w===now.w?' now':'');
+    return `<div class="${cls}" ${x?`title="od ${x.from} do ${x.d}"`:''}><span class="mut">T${w} · ${start.getUTCDate()}.${String(start.getUTCMonth()+1).padStart(2,'0')}</span><br>${x?`<b>${sign(x.pct)}%</b><br>${sign(x.gain)} zł`:'–'}</div>`;
+  }).join('');
+  const t=today(),months=['Sty','Lut','Mar','Kwi','Maj','Cze','Lip','Sie','Wrz','Paź','Lis','Gru'];
+  $('months').innerHTML=months.map((name,i)=>{
+    const x=monthly.find(m=>m.y===year&&m.w===i+1);
+    const cls=(x?.gain>0?'up':x?.gain<0?'down':'')+(year===+t.slice(0,4)&&i+1===+t.slice(5,7)?' now':'');
+    return `<div class="${cls}" ${x?`title="od ${x.from} do ${x.d}"`:''}><span class="mut">${name}</span><br>${x?`<b>${sign(x.pct)}%</b><br>${sign(x.gain)} zł`:'–'}</div>`;
+  }).join('');
 }
 function closed(){
   const sales=(positions(S.tx)?.sales||[]).reverse(),rate={PLN:1,USD:S.usd,EUR:S.eur};
@@ -222,7 +277,7 @@ function chart(){
   $('hdates').innerHTML=`<span>${new Date(t0).toISOString().slice(0,10)}</span><span>${new Date(t1).toISOString().slice(0,10)}</span>`;
 }
 function route(){
-  const tabs=['portfel','dodaj','wykres','transakcje','zakonczone'],h=location.hash.slice(1),cur=tabs.includes(h)?h:'portfel';
+  const tabs=['portfel','dodaj','wykres','transakcje','zakonczone','tygodnie'],h=location.hash.slice(1),cur=tabs.includes(h)?h:'portfel';
   document.querySelectorAll('[data-tab]').forEach(s=>s.hidden=s.dataset.tab!==cur);
   document.querySelectorAll('.tabs a').forEach(a=>a.hash==='#'+cur?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 }
@@ -238,6 +293,12 @@ F.onsubmit=e=>{
   const t={id:edit||Date.now().toString(36)+Math.random().toString(36).slice(2),type:d.type,ticker:d.ticker.trim().toUpperCase(),qty:+d.qty,price:+d.price,cur:d.cur,fee:+d.fee||0,date:d.date};
   if(d.gbp&&!d.fx)return say('Podaj i kwotę w GBP, i kurs GBP → PLN.');
   if(d.gbp){t.gbp=+d.gbp;t.fx=+d.fx}
+  if(d.feegbp!==''){
+    // kurs Degiro wynika z kwoty bez opłat: wartość transakcji / wartość w GBP
+    const value=t.gbp+(t.type==='Kupno'?-1:1)*+d.feegbp;
+    if(!(value>0))return say('Aby przeliczyć Total Fee, podaj też poprawną kwotę w GBP.');
+    t.feeGbp=+d.feegbp;t.fee=t.feeGbp*t.qty*t.price/value;
+  }
   if(!valid(t))return say('Sprawdź pola formularza.');
   const was=edit;
   if(commit(edit?S.tx.map(x=>x.id===edit?t:x):[...S.tx,t],'Transakcja zapisana.')){reset();if(was)location.hash='transakcje'}
@@ -248,7 +309,7 @@ $('tx').onclick=e=>{
   if(ed){
     const t=S.tx.find(x=>x.id===ed);edit=ed;
     for(const k of ['type','ticker','qty','price','cur','fee','date'])F[k].value=t[k];
-    F.gbp.value=t.gbp??'';F.fx.value=t.fx??'';if(!t.fx)F.date.onchange?.();
+    F.gbp.value=t.gbp??'';F.feegbp.value=t.feeGbp??'';F.fx.value=t.fx??'';if(!t.fx)F.date.onchange?.();
     $('ftitle').textContent='Edytuj transakcję';$('save').textContent='Zapisz zmiany';$('cancel').hidden=false;
     location.hash='dodaj';
   }else if(del){
@@ -271,6 +332,11 @@ $('pos').onchange=e=>{
   setTimeout(()=>{const next=document.activeElement?.dataset?.k;render();if(next)document.querySelector(`#${box} [data-k="${next}"]`)?.focus()});
 };
 $('sold').onchange=$('pos').onchange;
+$('wy').onchange=weeks;
+$('wsave').onclick=()=>{
+  snap();persist();render();
+  say(S.hist[today()]?'Zapisano dzisiejszą wartość portfela.':'Nie zapisano: uzupełnij ceny obecne wszystkich posiadanych akcji.');
+};
 for(const k of ['usd','eur'])$(k).onchange=e=>{const v=+e.target.value;if(v>0){S[k]=v;if(S.hist[today()])snap();persist();render()}else e.target.value=S[k]};
 window.claude?.use?.('downloads').then(d=>dl=d);
 $('exp').onclick=async()=>{
