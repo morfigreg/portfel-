@@ -31,11 +31,13 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 #hist{width:100%;height:260px;display:block;border-bottom:1px solid var(--line)}#hist *{vector-effect:non-scaling-stroke}
 .nm{text-align:left}#pos .nm input{width:180px}
 #sold input{width:90px}#sold .nm input{width:180px}
-.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px}
-.tiles div{border:1px solid var(--line);border-radius:8px;padding:6px;min-height:58px;font-size:13px}
-.tiles .up{background:#14493a;border-color:var(--buy)}.tiles .down{background:#5a2430;border-color:var(--sell)}.tiles .now{outline:2px solid var(--acc)}
 #alert{background:#5a2430;border:1px solid var(--sell);border-radius:8px;padding:10px;margin-top:0}
 #pos tr.warn{background:#4a1f2a}
+#refresh{margin-top:16px}
+.bars{display:flex;gap:4px;overflow-x:auto}
+.bars button{flex:1 0 30px;max-width:64px;padding:0;border:0;background:none;display:grid;grid-template-rows:70px 70px auto}
+.bars span{display:flex;flex-direction:column;justify-content:flex-end}.bars span:first-child{border-bottom:1px solid var(--mut)}.bars span+span{justify-content:flex-start}
+.bars i{display:block;margin:0 3px;border-radius:3px}.bars .up{background:var(--buy)}.bars .down{background:var(--sell)}.bars small{color:var(--mut);font-size:11px}
 #msg{min-height:1.4em;color:var(--acc);margin:8px 0 0}
 .fx input,#pos input{width:90px}
 </style>
@@ -92,9 +94,13 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <label style="max-width:140px">Rok<select id="wy"></select></label>
 <p id="wsum"></p>
 <button type="button" class="main" id="wsave">Zapisz dzisiejszą wartość</button>
-<div id="weeks" class="tiles" style="margin-top:12px"></div>
+<p id="pick" role="status">Stuknij słupek, aby zobaczyć kwotę i procent.</p>
+<h2>Tygodnie</h2>
+<div id="weeks" class="bars"></div>
 <h2 style="margin-top:20px">Miesiące</h2>
-<div id="months" class="tiles"></div>
+<div id="months" class="bars"></div>
+<h2 style="margin-top:20px">Lata</h2>
+<div id="years" class="bars"></div>
 <p class="mut">Zmiana wartości portfela od poprzedniego zapisu, w PLN i procentach. Kupna i sprzedaże nie liczą się jako zysk ani strata. W piątek zaktualizuj ceny i kliknij przycisk powyżej.</p></section>
 
 <section data-tab="ustawienia" hidden><h2>Ustawienia i informacje</h2>
@@ -244,18 +250,18 @@ function weeks(){
   const map=Object.fromEntries(all.filter(x=>x.y===year).map(x=>[x.w,x])),v=Object.values(map);
   const sign=n=>(n>0?'+':'')+fmt(n);
   $('wsum').textContent=v.length?`Tygodnie na plusie: ${v.filter(x=>x.gain>0).length}, na minusie: ${v.filter(x=>x.gain<0).length}`:'Pierwszy wynik pojawi się po zapisaniu wartości w dwóch różnych tygodniach.';
-  $('weeks').innerHTML=Array.from({length:isoWeek(`${year}-12-28`).w},(_,i)=>{
-    const w=i+1,x=map[w],start=new Date(Date.UTC(year,0,4));
-    start.setUTCDate(start.getUTCDate()-(start.getUTCDay()+6)%7+i*7);
-    const cls=(x?.gain>0?'up':x?.gain<0?'down':'')+(year===now.y&&w===now.w?' now':'');
-    return `<div class="${cls}" ${x?`title="od ${x.from} do ${x.d}"`:''}><span class="mut">T${w} · ${start.getUTCDate()}.${String(start.getUTCMonth()+1).padStart(2,'0')}</span><br>${x?`<b>${sign(x.pct)}%</b><br>${sign(x.gain)} zł`:'–'}</div>`;
-  }).join('');
-  const t=today(),months=['Sty','Lut','Mar','Kwi','Maj','Cze','Lip','Sie','Wrz','Paź','Lis','Gru'];
-  $('months').innerHTML=months.map((name,i)=>{
-    const x=monthly.find(m=>m.y===year&&m.w===i+1);
-    const cls=(x?.gain>0?'up':x?.gain<0?'down':'')+(year===+t.slice(0,4)&&i+1===+t.slice(5,7)?' now':'');
-    return `<div class="${cls}" ${x?`title="od ${x.from} do ${x.d}"`:''}><span class="mut">${name}</span><br>${x?`<b>${sign(x.pct)}%</b><br>${sign(x.gain)} zł`:'–'}</div>`;
-  }).join('');
+  const names=['Sty','Lut','Mar','Kwi','Maj','Cze','Lip','Sie','Wrz','Paź','Lis','Gru'];
+  bars('weeks',Object.values(map).map(x=>['T'+x.w,x]));
+  bars('months',monthly.filter(x=>x.y===year).map(x=>[names[x.w-1],x]));
+  bars('years',weekly(d=>({y:+d.slice(0,4),w:0})).map(x=>[x.y,x]));
+}
+function bars(id,items){
+  const max=Math.max(...items.map(([,x])=>Math.abs(x.gain)),1);
+  $(id).innerHTML=items.map(([label,x])=>{
+    const h=x.gain?Math.max(2,Math.abs(x.gain)/max*100):0;
+    const info=`${label}: ${x.gain>0?'+':''}${fmt(x.gain)} PLN (${fmt(x.pct)}%), od ${x.from} do ${x.d}`;
+    return `<button type="button" data-info="${info}" aria-label="${info}"><span>${x.gain>0?`<i class="up" style="height:${h}%"></i>`:''}</span><span>${x.gain<0?`<i class="down" style="height:${h}%"></i>`:''}</span><small>${label}</small></button>`;
+  }).join('')||'<p class="mut">Jeszcze brak danych.</p>';
 }
 function closed(){
   const sales=(positions(S.tx)?.sales||[]).reverse(),rate={PLN:1,USD:S.usd,EUR:S.eur};
@@ -350,6 +356,7 @@ $('pos').onchange=e=>{
 };
 $('sold').onchange=$('pos').onchange;
 $('wy').onchange=weeks;
+document.querySelector('[data-tab="tygodnie"]').onclick=e=>{const b=e.target.closest('[data-info]');if(b)$('pick').textContent=b.dataset.info};
 $('wsave').onclick=()=>{
   snap();persist();render();
   say(S.hist[today()]?'Zapisano dzisiejszą wartość portfela.':'Nie zapisano: uzupełnij ceny obecne wszystkich posiadanych akcji.');
