@@ -59,7 +59,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <p class="mut" id="quotes" role="status"></p>
 <div id="chart"><div id="pie" role="img" aria-label="Udział pozycji"></div><div id="legend"></div></div>
 <p class="mut">Nagłówki ze znakiem ↕ sortują tabelę.</p>
-<div class="scroll"><table><thead><tr><th>Ticker</th><th class="nm">Nazwa</th><th>Ilość</th><th>Śr. cena</th><th>Śr. koszt w PLN</th><th>Cena obecna</th><th data-sort="val">Wartość obecna</th><th data-sort="gain">Zysk/strata</th><th data-sort="pct">Zysk %</th><th data-sort="days">Dni sesyjne</th><th data-sort="perDay">Zysk/strata na dzień</th><th data-sort="pctDay">Zysk % na dzień</th><th data-sort="pcost">Kapitał</th><th>Udział</th><th>Zrealizowany wynik</th></tr></thead><tbody id="pos"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th data-sort="ticker">Ticker</th><th class="nm" data-sort="nm">Nazwa</th><th>Ilość</th><th>Śr. cena</th><th>Śr. koszt w PLN</th><th>Cena obecna</th><th data-sort="val">Wartość obecna</th><th data-sort="gain">Zysk/strata</th><th data-sort="pct">Zysk %</th><th data-sort="days">Dni sesyjne</th><th data-sort="perDay">Zysk/strata na dzień</th><th data-sort="pctDay">Zysk % na dzień</th><th data-sort="pcost">Kapitał</th><th data-sort="share">Udział</th><th>Zrealizowany wynik</th></tr></thead><tbody id="pos"></tbody></table></div>
 </section>
 
 <section data-tab="wykres" hidden><h2>Wykres w czasie</h2>
@@ -187,7 +187,7 @@ let sort=null;
 document.querySelectorAll('th[data-sort]').forEach(th=>{
   th.tabIndex=0;
   th.onclick=()=>{
-    const key=th.dataset.sort;sort={key,dir:sort?.key===key?-sort.dir:-1};
+    const key=th.dataset.sort;sort={key,dir:sort?.key===key?-sort.dir:['ticker','nm'].includes(key)?1:-1};
     document.querySelectorAll('th[data-sort]').forEach(h=>h.removeAttribute('aria-sort'));
     th.setAttribute('aria-sort',sort.dir>0?'ascending':'descending');render();
   };
@@ -227,10 +227,11 @@ function render(){
     x.days=x.qty?sessions(x.since,today()):null;
     x.perDay=x.gain===null?null:x.gain/Math.max(1,x.days);
     x.pctDay=x.pct===null?null:x.pct/Math.max(1,x.days);
+    x.nm=nameOf(x.ticker,x.cur)||null;
   });
   // kwoty porównywane po przeliczeniu na PLN; puste zawsze na końcu
   const key=x=>x[sort.key];
-  const rows=sort?[...P].sort((a,b)=>{const u=key(a),v=key(b);return u===null||v===null?(u===null)-(v===null):(u-v)*sort.dir}):P;
+  const rows=sort?[...P].sort((a,b)=>{const u=key(a),v=key(b);return u===null||v===null?(u===null)-(v===null):(typeof u==='string'?u.localeCompare(v,'pl'):u-v)*sort.dir}):P;
   const low=P.filter(x=>x.pct!==null&&x.pct<=-10);
   $('alert').hidden=!low.length;
   $('alert').textContent='⚠ Spadek o 10% lub więcej: '+low.map(x=>`${x.ticker} (${fmt(x.pct)}%)`).join(', ');
