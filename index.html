@@ -69,6 +69,8 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 
 <section data-tab="dodaj" hidden>
 <h2 id="ftitle">Dodaj transakcję</h2>
+<div class="row" style="justify-content:flex-start;margin-bottom:16px"><label style="flex:1">Wklej transakcję<input id="paste" placeholder="Kupno;XRX;560;1.355;596.34;3.16;2026-12-22"></label></div>
+<div style="margin-bottom:16px"><label>Albo dodaj zrzut ekranu z Degiro<input id="shot" type="file" accept="image/*"></label></div>
 <form id="form">
 <label>Typ<select name="type"><option>Kupno</option><option>Sprzedaż</option></select></label>
 <label>Ticker<input name="ticker" required maxlength="12" pattern="[A-Za-z0-9.\-]+" placeholder="np. CDR"></label>
@@ -382,6 +384,45 @@ $('pos').onchange=e=>{
 };
 $('sold').onchange=$('pos').onchange;
 $('wy').onchange=weeks;
+function parseDegiro(text){
+  const d=text.match(/(\d\d)\/(\d\d)\/(\d{4})/),ticker=text.match(/\b([A-Z]{1,5}(?:\.[A-Z])?)\b[^\n]{0,5}?(?:Nasdaq|New York|NYSE)/)?.[1];
+  if(!d||!ticker)return null;
+  const after=text.slice(d.index+10),act=after.match(/\b(Buy|Sell)\b/i),num=v=>+v.replace(/[^\d.]/g,'');
+  const usd=[...after.matchAll(/\$\s*-?\s*[\d,]+\.\d+/g)],gbp=(after.match(/(?:[£€]|\bE)\s*-?\s*[\d,]+\.\d\d/g)||[]).map(num);
+  if(!act||usd.length<2||gbp.length<3)return null;
+  const price=num(usd[0][0]),local=num(usd[1][0]),value=gbp[0],fee=gbp.at(-2),total=gbp.at(-1);
+  const found=after.slice(act.index,usd[0].index).match(/(?:^|Q[tl]y\s*)([\d,]+)[ \t]*$/m)?.[1];
+  const qty=found?num(found):Math.round(local/price),buy=act[1].toLowerCase()==='buy';
+  // kontrola: liczby na zrzucie muszą się zgadzać między sobą
+  const ok=Math.abs(value+(buy?fee:-fee)-total)<0.02&&Math.abs(qty*price-local)<1;
+  return {ok,line:[buy?'Kupno':'Sprzedaż',ticker,qty,price,total,fee,`${d[3]}-${d[2]}-${d[1]}`].join(';')};
+}
+const loadOCR=()=>window.Tesseract?Promise.resolve():new Promise((ok,no)=>{
+  const el=document.createElement('script');el.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+  el.onload=ok;el.onerror=()=>{el.remove();no()};document.head.append(el);
+});
+$('shot').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  say('Czytam zrzut, to może potrwać kilkanaście sekund…');
+  try{
+    await loadOCR();
+    const {data}=await Tesseract.recognize(file,'eng');
+    const r=parseDegiro(data.text);
+    if(!r)return say('Nie udało się odczytać wszystkich danych. Wpisz je ręcznie.');
+    $('paste').value=r.line;$('paste').oninput({target:$('paste')});
+    say(r.ok?'Odczytano ze zrzutu. Sprawdź i kliknij Dodaj.':'UWAGA: liczby się nie zgadzają, porównaj każde pole ze zrzutem przed dodaniem.');
+  }catch{say('Nie udało się uruchomić odczytu. Sprawdź internet.')}
+};
+$('paste').oninput=e=>{
+  const p=e.target.value.replace(/`/g,'').trim().split(';').map(v=>v.trim());
+  if(p.length<7||!/^\d{4}-\d\d-\d\d$/.test(p[6]))return;
+  const [type,ticker,qty,price,gbp,fee,date]=p;
+  if(!['Kupno','Sprzedaż'].includes(type))return say('Linijka musi zaczynać się od Kupno lub Sprzedaż.');
+  reset();
+  Object.entries({type,ticker,qty,price,cur:'USD',gbp,feegbp:fee,date}).forEach(([k,v])=>F[k].value=v);
+  e.target.value='';F.date.onchange?.();
+  say('Formularz wypełniony. Sprawdź dane i kliknij Dodaj.');
+};
 document.querySelector('[data-tab="majatek"]').onchange=e=>{const k=e.target.dataset.w;if(!k)return;(S.w??={})[k]=e.target.value;persist();setTimeout(render)};
 document.querySelector('[data-tab="tygodnie"]').onclick=e=>{const b=e.target.closest('[data-info]');if(b)$('pick').textContent=b.dataset.info};
 $('wsave').onclick=()=>{
