@@ -71,12 +71,13 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <h2 id="ftitle">Dodaj transakcję</h2>
 <div class="row" style="justify-content:flex-start;margin-bottom:16px"><label style="flex:1">Wklej transakcję<input id="paste" placeholder="Kupno;XRX;560;1.355;596.34;3.16;2026-12-22"></label></div>
 <div style="margin-bottom:16px"><label>Albo dodaj zrzut ekranu z Degiro<input id="shot" type="file" accept="image/*"></label></div>
+<pre id="ocr" hidden style="white-space:pre-wrap;font-size:11px;max-height:300px;overflow:auto"></pre>
 <form id="form">
 <label>Typ<select name="type"><option>Kupno</option><option>Sprzedaż</option></select></label>
 <label>Ticker<input name="ticker" required maxlength="12" pattern="[A-Za-z0-9.\-]+" placeholder="np. CDR"></label>
 <label>Ilość<input name="qty" type="number" required min="0.000001" step="any"></label>
 <label>Cena za sztukę<input name="price" type="number" required min="0" step="any"></label>
-<label>Waluta<select name="cur"><option>PLN</option><option>USD</option></select></label>
+<label>Waluta<select name="cur"><option>USD</option><option>PLN</option></select></label>
 <label>Prowizja (pomijana, gdy podasz GBP)<input name="fee" type="number" min="0" step="any" value="0"></label>
 <label>Kwota w GBP z Degiro (z opłatami)<input name="gbp" type="number" min="0.01" step="any"></label>
 <label>Total Fee w GBP (opcjonalnie, do średniej w USD)<input name="feegbp" type="number" min="0" step="any"></label>
@@ -385,16 +386,19 @@ $('pos').onchange=e=>{
 $('sold').onchange=$('pos').onchange;
 $('wy').onchange=weeks;
 function parseDegiro(text){
-  const d=text.match(/(\d\d)\/(\d\d)\/(\d{4})/),ticker=text.match(/\b([A-Z]{1,5}(?:\.[A-Z])?)\b[^\n]{0,5}?(?:Nasdaq|New York|NYSE)/)?.[1];
-  if(!d||!ticker)return null;
-  const after=text.slice(d.index+10),act=after.match(/\b(Buy|Sell)\b/i),num=v=>+v.replace(/[^\d.]/g,'');
-  const usd=[...after.matchAll(/\$\s*-?\s*[\d,]+\.\d+/g)],gbp=(after.match(/(?:[£€]|\bE)\s*-?\s*[\d,]+\.\d\d/g)||[]).map(num);
-  if(!act||usd.length<2||gbp.length<3)return null;
-  const price=num(usd[0][0]),local=num(usd[1][0]),value=gbp[0],fee=gbp.at(-2),total=gbp.at(-1);
-  const found=after.slice(act.index,usd[0].index).match(/(?:^|Q[tl]y\s*)([\d,]+)[ \t]*$/m)?.[1];
-  const qty=found?num(found):Math.round(local/price),buy=act[1].toLowerCase()==='buy';
-  // kontrola: liczby na zrzucie muszą się zgadzać między sobą
-  const ok=Math.abs(value+(buy?fee:-fee)-total)<0.02&&Math.abs(qty*price-local)<1;
+  const t=text.replace(/(\d),(\d\d)(?!\d)/g,'$1.$2');
+  const d=t.match(/(\d\d)\/(\d\d)\/(\d{4})/);
+  if(!d)return null;
+  const ticker=t.match(/\b([A-Z]{1,5}(?:\.[A-Z])?)\b[^\n]{0,6}?(?:Nasdaq|New York|NYSE)/)?.[1]||'';
+  const after=t.slice(d.index+10),act=after.match(/\b(Buy|Sell)\b/i),num=v=>+v.replace(/,/g,'');
+  if(!act)return null;
+  // kolejność kwot na zrzucie: cena, wartość USD, wartość GBP, ..., Total Fee, Total
+  const rest=after.slice(act.index),found=[...rest.matchAll(/\d[\d,]*\.\d+/g)];
+  if(found.length<5)return null;
+  const n=found.map(m=>num(m[0])),[price,local,value]=n,fee=n.at(-2),total=n.at(-1);
+  const q=rest.slice(0,found[0].index).match(/(?:^|Q[tl]y\W*)(\d[\d,]*)\W*$/m)?.[1];
+  const qty=q?num(q):Math.round(local/price),buy=act[1].toLowerCase()==='buy';
+  const ok=!!ticker&&Math.abs(value+(buy?fee:-fee)-total)<0.02&&Math.abs(qty*price-local)<1;
   return {ok,line:[buy?'Kupno':'Sprzedaż',ticker,qty,price,total,fee,`${d[3]}-${d[2]}-${d[1]}`].join(';')};
 }
 const loadOCR=()=>window.Tesseract?Promise.resolve():new Promise((ok,no)=>{
@@ -408,6 +412,7 @@ $('shot').onchange=async e=>{
     await loadOCR();
     const {data}=await Tesseract.recognize(file,'eng');
     const r=parseDegiro(data.text);
+    $('ocr').textContent=data.text;$('ocr').hidden=!!r?.ok;
     if(!r)return say('Nie udało się odczytać wszystkich danych. Wpisz je ręcznie.');
     $('paste').value=r.line;$('paste').oninput({target:$('paste')});
     say(r.ok?'Odczytano ze zrzutu. Sprawdź i kliknij Dodaj.':'UWAGA: liczby się nie zgadzają, porównaj każde pole ze zrzutem przed dodaniem.');
