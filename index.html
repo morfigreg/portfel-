@@ -116,9 +116,8 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka EUR<input data-w="eur" type="number" step="any" style="width:150px"></label></div>
 <div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka PLN<input data-w="pln" type="number" step="any" style="width:150px"></label></div>
 <p>Gotówka razem: <b id="wcash"></b></p>
-<h2>Portfel giełdowy</h2><p><b id="wport"></b> <span class="mut">(same akcje)</span></p>
 <h2>Konta</h2>
-<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>DEGIRO (GBP)<input id="degiro" type="number" min="0" step="any" style="width:150px"></label></div>
+<p>DEGIRO (akcje + gotówka): <b id="wdeg"></b></p>
 <div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Revolut<input data-w="rev" type="number" step="any" style="width:150px"></label><label>Waluta<select data-w="revc"><option>GBP</option><option>PLN</option><option>EUR</option><option>USD</option></select></label></div>
 <div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Barclays<input data-w="bar" type="number" step="any" style="width:150px"></label><label>Waluta<select data-w="barc"><option>GBP</option><option>PLN</option><option>EUR</option><option>USD</option></select></label></div>
 <div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Santander<input data-w="san" type="number" step="any" style="width:150px"></label><label>Waluta<select data-w="sanc"><option>GBP</option><option>PLN</option><option>EUR</option><option>USD</option></select></label></div>
@@ -196,7 +195,7 @@ function render(){
   P.forEach(x=>{const px=S.px[x.ticker+' '+x.cur];x.nopx=x.qty>0&&!(px>=0);x.pln=(x.nopx?x.pcost:x.qty?x.qty*px*rate[x.cur]:0)});
   P.sort((a,b)=>b.pln-a.pln);
   const sum=P.reduce((s,x)=>s+x.pln,0),all=sum+S.cash*S.gbp;
-  wealth(sum);
+  wealth(all);
   const cash=S.cash*S.gbp;
   $('total').textContent=fmt(sum+cash)+' PLN';
   const cost=P.reduce((s,x)=>s+x.pcost,0),missing=P.filter(x=>x.nopx).map(x=>x.ticker);
@@ -262,10 +261,9 @@ function weekly(period=isoWeek){
 function wealth(portfolio){
   const w=S.w??={},R={PLN:1,USD:S.usd,GBP:S.gbp,EUR:S.eur},n=k=>+w[k]||0;
   const cash=['usd','gbp','eur','pln'].reduce((a,k)=>a+n(k)*R[k.toUpperCase()],0);
-  const bank=['rev','bar','san'].reduce((a,k)=>a+n(k)*R[w[k+'c']||'GBP'],0)+S.cash*S.gbp;
-  $('degiro').value=S.cash;
-  $('wcash').textContent=fmt(cash)+' PLN';$('wport').textContent=fmt(portfolio)+' PLN';$('wbank').textContent=fmt(bank)+' PLN';
-  $('wtotal').textContent=fmt(cash+portfolio+bank)+' PLN';
+  const bank=['rev','bar','san'].reduce((a,k)=>a+n(k)*R[w[k+'c']||'GBP'],0)+portfolio;
+  $('wcash').textContent=fmt(cash)+' PLN';$('wdeg').textContent=fmt(portfolio)+' PLN';$('wbank').textContent=fmt(bank)+' PLN';
+  $('wtotal').textContent=fmt(cash+bank)+' PLN';
   $('wrates').textContent=`Kursy: USD ${fmt(S.usd,4)}, GBP ${fmt(S.gbp,4)}, EUR ${fmt(S.eur,4)} PLN.`;
   document.querySelectorAll('[data-w]').forEach(el=>{el.value=w[el.dataset.w]??(el.tagName==='SELECT'?'GBP':'')});
 }
@@ -384,7 +382,6 @@ $('pos').onchange=e=>{
 };
 $('sold').onchange=$('pos').onchange;
 $('wy').onchange=weeks;
-$('degiro').onchange=e=>{S.cash=Math.max(0,+e.target.value||0);$('cash').value=S.cash;persist();render()};
 document.querySelector('[data-tab="majatek"]').onchange=e=>{const k=e.target.dataset.w;if(!k)return;(S.w??={})[k]=e.target.value;persist();setTimeout(render)};
 document.querySelector('[data-tab="tygodnie"]').onclick=e=>{const b=e.target.closest('[data-info]');if(b)$('pick').textContent=b.dataset.info};
 $('wsave').onclick=()=>{
