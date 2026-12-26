@@ -125,7 +125,12 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Barclays<input data-w="bar" type="number" step="any" style="width:150px"></label><label>Waluta<select data-w="barc"><option>GBP</option><option>PLN</option><option>EUR</option><option>USD</option></select></label></div>
 <div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Santander<input data-w="san" type="number" step="any" style="width:150px"></label><label>Waluta<select data-w="sanc"><option>GBP</option><option>PLN</option><option>EUR</option><option>USD</option></select></label></div>
 <p>Konta razem: <b id="wbank"></b></p>
-<p class="mut" id="wrates"></p></section>
+<p class="mut" id="wrates"></p>
+<h2 style="margin-top:20px">Stan posiadania w czasie</h2>
+<button type="button" class="main" id="nsave">Zapisz dzisiejszy stan</button>
+<p class="mut" id="nrange"></p>
+<svg id="nchart" viewBox="0 0 600 260" preserveAspectRatio="none" role="img" aria-label="Stan posiadania w czasie" style="width:100%;height:220px;border-bottom:1px solid var(--line)"></svg>
+<div id="ndates" class="row mut"></div></section>
 
 <section data-tab="transakcje" hidden><h2>Transakcje</h2>
 <div class="scroll"><table><thead><tr><th>Data</th><th>Typ</th><th>Ticker</th><th class="nm">Nazwa</th><th>Ilość</th><th>Cena</th><th>Prowizja</th><th>GBP</th><th>Kurs GBP</th><th>Kwota PLN</th><th>Akcje</th></tr></thead><tbody id="tx"></tbody></table></div>
@@ -262,12 +267,24 @@ function weekly(period=isoWeek){
     return {...b,gain,pct:base?gain/base*100:0,from:a.d};
   });
 }
+let netTotal=0;
+function drawNet(){
+  const p=Object.entries(S.net||{}).sort().map(([d,v])=>({d,t:Date.parse(d),v}));
+  if(!p.length){$('nchart').innerHTML='';$('ndates').innerHTML='';$('nrange').textContent='Jeszcze brak zapisów.';return}
+  const t0=p[0].t,t1=p.at(-1).t,max=Math.max(...p.map(x=>x.v),1),X=t=>t1===t0?300:8+(t-t0)/(t1-t0)*584,Y=v=>250-Math.max(0,v)/max*240;
+  $('nchart').innerHTML=`<path d="${p.map((x,i)=>`${i?'L':'M'}${X(x.t)},${Y(x.v)}`).join('')}" fill="none" stroke="var(--acc)" stroke-width="2" vector-effect="non-scaling-stroke"/>`+p.map(x=>`<path d="M${X(x.t)},${Y(x.v)}h0" stroke="var(--acc)" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`).join('');
+  $('nrange').textContent=`Ostatnio: ${fmt(p.at(-1).v)} PLN. Skala: od 0 do ${fmt(max)} PLN.`;
+  $('ndates').innerHTML=`<span>${p[0].d}</span><span>${p.at(-1).d}</span>`;
+}
+function saveNet(){(S.net??={})[today()]=netTotal;persist();drawNet()}
 function wealth(portfolio){
   const w=S.w??={},R={PLN:1,USD:S.usd,GBP:S.gbp,EUR:S.eur},n=k=>+w[k]||0;
   const cash=['usd','gbp','eur','pln'].reduce((a,k)=>a+n(k)*R[k.toUpperCase()],0);
   const bank=['rev','bar','san'].reduce((a,k)=>a+n(k)*R[w[k+'c']||'GBP'],0)+portfolio;
   $('wcash').textContent=fmt(cash)+' PLN';$('wdeg').textContent=fmt(portfolio)+' PLN';$('wbank').textContent=fmt(bank)+' PLN';
-  $('wtotal').textContent=fmt(cash+bank)+' PLN';
+  netTotal=cash+bank;
+  $('wtotal').textContent=fmt(netTotal)+' PLN';
+  drawNet();
   $('wrates').textContent=`Kursy: USD ${fmt(S.usd,4)}, GBP ${fmt(S.gbp,4)}, EUR ${fmt(S.eur,4)} PLN.`;
   document.querySelectorAll('[data-w]').forEach(el=>{el.value=w[el.dataset.w]??(el.tagName==='SELECT'?'GBP':'')});
 }
@@ -431,7 +448,8 @@ $('paste').oninput=e=>{
   e.target.value='';F.date.onchange?.();
   say('Formularz wypełniony. Sprawdź dane i kliknij Dodaj.');
 };
-document.querySelector('[data-tab="majatek"]').onchange=e=>{const k=e.target.dataset.w;if(!k)return;(S.w??={})[k]=e.target.value;persist();setTimeout(render)};
+document.querySelector('[data-tab="majatek"]').onchange=e=>{const k=e.target.dataset.w;if(!k)return;(S.w??={})[k]=e.target.value;persist();setTimeout(()=>{render();saveNet()})};
+$('nsave').onclick=()=>{saveNet();say('Zapisano dzisiejszy stan posiadania.')};
 document.querySelector('[data-tab="tygodnie"]').onclick=e=>{const b=e.target.closest('[data-info]');if(b)$('pick').textContent=b.dataset.info};
 $('wsave').onclick=()=>{
   snap();persist();render();
@@ -451,7 +469,7 @@ $('exp').onclick=async()=>{
 let pending=null;
 $('imp').onclick=()=>{
   if(pending){
-    if(commit(pending.tx,'Zaimportowano kopię.')){S.w=pending.w;S.usd=pending.usd;S.gbp=pending.gbp||S.gbp;S.cash=pending.cash;S.eur=pending.eur;S.px=pending.px;S.hist=pending.hist;S.names=pending.names;S.pxd=pending.pxd;locked=false;persist();$('usd').value=S.usd;$('gbp').value=S.gbp;$('cash').value=S.cash;render();reset()}
+    if(commit(pending.tx,'Zaimportowano kopię.')){S.w=pending.w;S.net=pending.net;S.usd=pending.usd;S.gbp=pending.gbp||S.gbp;S.cash=pending.cash;S.eur=pending.eur;S.px=pending.px;S.hist=pending.hist;S.names=pending.names;S.pxd=pending.pxd;locked=false;persist();$('usd').value=S.usd;$('gbp').value=S.gbp;$('cash').value=S.cash;render();reset()}
     pending=null;$('imp').textContent='Importuj';return;
   }
   $('file').click();
@@ -461,7 +479,7 @@ $('file').onchange=async e=>{
   try{
     const o=JSON.parse(await f.text());
     if(!Array.isArray(o.tx)||!o.tx.every(valid)||!o.tx.every(t=>/^[a-z0-9]+$/.test(t.id))||!(o.usd>0)||!(o.eur>0)||!positions(o.tx))throw 0;
-    pending={w:Object.fromEntries(Object.entries(o.w||{}).filter(([,v])=>typeof v==='string')),gbp:+o.gbp||0,cash:+o.cash||0,pxd:cleanNames(o.pxd),names:cleanNames(o.names),hist:cleanHist(o.hist),tx:o.tx,usd:+o.usd,eur:+o.eur,px:Object.fromEntries(Object.entries(o.px||{}).filter(([,v])=>Number.isFinite(v)&&v>=0))};
+    pending={net:Object.fromEntries(Object.entries(o.net||{}).filter(([d,v])=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(v))),w:Object.fromEntries(Object.entries(o.w||{}).filter(([,v])=>typeof v==='string')),gbp:+o.gbp||0,cash:+o.cash||0,pxd:cleanNames(o.pxd),names:cleanNames(o.names),hist:cleanHist(o.hist),tx:o.tx,usd:+o.usd,eur:+o.eur,px:Object.fromEntries(Object.entries(o.px||{}).filter(([,v])=>Number.isFinite(v)&&v>=0))};
     $('imp').textContent='Zastąp dane';
     say(`Plik ma ${o.tx.length} transakcji. Kliknij „Zastąp dane”, aby nadpisać obecne.`);
   }catch{say('To nie jest poprawna kopia portfela.')}
@@ -516,6 +534,7 @@ async function refresh(){
   const openFailed=all.some(x=>x.qty>0&&(x.cur!=='USD'||failed.includes(x.ticker)));
   if(!openFailed)snap();
   persist();render();
+  if(!openFailed&&Object.keys(S.w||{}).length)saveNet();
   $('quotes').textContent=`Ceny: ${tickers.length-failed.length}/${tickers.length}, ${new Date().toLocaleTimeString('pl-PL')}.`+(failed.length?` Bez nowej ceny: ${failed.join(', ')}.`:'');
   busy=false;$('refresh').disabled=false;
 }
