@@ -395,10 +395,12 @@ function parseDegiro(text){
   // kolejność kwot na zrzucie: cena, wartość USD, wartość GBP, ..., Total Fee, Total
   const rest=after.slice(act.index),found=[...rest.matchAll(/\d[\d,]*\.\d+/g)];
   if(found.length<5)return null;
-  const n=found.map(m=>num(m[0])),[price,local,value]=n,fee=n.at(-2),total=n.at(-1);
+  const n=found.map(m=>num(m[0])),price=n[0],fee=n.at(-2),total=n.at(-1);
   const q=rest.slice(0,found[0].index).match(/(?:^|Q[tl]y\W*)(\d[\d,]*)\W*$/m)?.[1];
-  const qty=q?num(q):Math.round(local/price),buy=act[1].toLowerCase()==='buy';
-  const ok=!!ticker&&Math.abs(value+(buy?fee:-fee)-total)<0.02&&Math.abs(qty*price-local)<1;
+  const qty=q?num(q):NaN,buy=act[1].toLowerCase()==='buy';
+  // bez "Local value": czytnik potrafi zgubić w nim kropkę
+  const value=total-(buy?fee:-fee),rate=+found.find(m=>/^\d+\.\d{4}$/.test(m[0]))?.[0];
+  const ok=!!ticker&&n.some(v=>Math.abs(v-value)<0.02)&&Math.abs(qty*price-value*rate)<1;
   return {ok,line:[buy?'Kupno':'Sprzedaż',ticker,qty,price,total,fee,`${d[3]}-${d[2]}-${d[1]}`].join(';')};
 }
 const loadOCR=()=>window.Tesseract?Promise.resolve():new Promise((ok,no)=>{
