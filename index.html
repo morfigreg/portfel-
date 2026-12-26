@@ -44,20 +44,15 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <main>
 <header><h1>Mój portfel</h1>
 <nav class="row"><button id="exp">Eksportuj</button><button id="imp">Importuj</button><input type="file" id="file" accept=".json,application/json" hidden></nav></header>
-<nav class="tabs"><a href="#portfel">Wartość portfela</a><a href="#dodaj">Dodaj transakcję</a><a href="#wykres">Wykres w czasie</a><a href="#transakcje">Transakcje</a><a href="#zakonczone">Zakończone</a><a href="#tygodnie">Tygodnie i miesiące</a></nav>
+<nav class="tabs"><a href="#portfel">Wartość portfela</a><a href="#dodaj">Dodaj transakcję</a><a href="#wykres">Wykres w czasie</a><a href="#transakcje">Transakcje</a><a href="#zakonczone">Zakończone</a><a href="#tygodnie">Tygodnie i miesiące</a><a href="#ustawienia">Ustawienia</a></nav>
 <p id="msg" role="status"></p>
-<p class="mut" id="nbp" role="status"></p>
 
 <section data-tab="portfel">
 <p id="alert" role="alert" hidden></p>
 <div class="mut">Wartość rynkowa portfela</div><div id="total"></div><div class="mut" id="sub"></div>
 <div class="row fx" style="justify-content:flex-start;margin-top:8px">
-<label>Kurs USD → PLN<input id="usd" type="number" min="0.0001" step="any"></label>
-<label>Kurs GBP → PLN<input id="gbp" type="number" min="0.0001" step="any"></label>
-<label>Gotówka w GBP<input id="cash" type="number" min="0" step="any"></label></div>
-<p class="mut">Kursy walut pobierane są z NBP (tabela A). Wartość i udziały liczone są wg cen obecnych wpisanych w tabeli. Koszt to GBP × kurs z dnia zakupu; „szac.” oznacza brak tych danych i przeliczenie po obecnym kursie.</p>
+<label>Kurs USD → PLN<input id="usd" type="number" min="0.0001" step="any"></label><label>Kurs GBP → PLN<input id="gbp" type="number" min="0.0001" step="any"></label><label>Gotówka w GBP<input id="cash" type="number" min="0" step="any"></label></div>
 <div class="row" style="justify-content:flex-start">
-<label>Klucz API Finnhub<input id="apikey" type="password" autocomplete="off"></label>
 <button type="button" class="main" id="refresh">Odśwież ceny akcji</button></div>
 <p class="mut" id="quotes" role="status"></p>
 <div id="chart"><div id="pie" role="img" aria-label="Udział pozycji"></div><div id="legend"></div></div>
@@ -101,6 +96,11 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <h2 style="margin-top:20px">Miesiące</h2>
 <div id="months" class="tiles"></div>
 <p class="mut">Zmiana wartości portfela od poprzedniego zapisu, w PLN i procentach. Kupna i sprzedaże nie liczą się jako zysk ani strata. W piątek zaktualizuj ceny i kliknij przycisk powyżej.</p></section>
+
+<section data-tab="ustawienia" hidden><h2>Ustawienia i informacje</h2>
+<div class="row" style="justify-content:flex-start"><label>Klucz API Finnhub<input id="apikey" type="password" autocomplete="off"></label></div>
+<p class="mut" id="nbp" role="status"></p>
+<p class="mut">Kursy walut pobierane są z NBP (tabela A). Wartość i udziały liczone są wg cen obecnych wpisanych w tabeli. Koszt to GBP × kurs z dnia zakupu; „szac.” oznacza brak tych danych i przeliczenie po obecnym kursie.</p></section>
 
 <section data-tab="transakcje" hidden><h2>Transakcje</h2>
 <div class="scroll"><table><thead><tr><th>Data</th><th>Typ</th><th>Ticker</th><th class="nm">Nazwa</th><th>Ilość</th><th>Cena</th><th>Prowizja</th><th>GBP</th><th>Kurs GBP</th><th>Kwota PLN</th><th>Akcje</th></tr></thead><tbody id="tx"></tbody></table></div>
@@ -294,7 +294,7 @@ function chart(){
   $('hdates').innerHTML=`<span>${new Date(t0).toISOString().slice(0,10)}</span><span>${new Date(t1).toISOString().slice(0,10)}</span>`;
 }
 function route(){
-  const tabs=['portfel','dodaj','wykres','transakcje','zakonczone','tygodnie'],h=location.hash.slice(1),cur=tabs.includes(h)?h:'portfel';
+  const tabs=['portfel','dodaj','wykres','transakcje','zakonczone','tygodnie','ustawienia'],h=location.hash.slice(1),cur=tabs.includes(h)?h:'portfel';
   document.querySelectorAll('[data-tab]').forEach(s=>s.hidden=s.dataset.tab!==cur);
   document.querySelectorAll('.tabs a').forEach(a=>a.hash==='#'+cur?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 }
@@ -419,7 +419,7 @@ $('apikey').onchange=e=>{try{localStorage.setItem(KEYNAME,e.target.value.trim())
 let busy=false;
 async function refresh(){
   const key=$('apikey').value.trim(),all=positions(S.tx)||[];
-  if(!key){$('quotes').textContent='Wklej klucz Finnhub, aby pobierać ceny automatycznie.';return}
+  if(!key){$('quotes').textContent='Wklej klucz Finnhub w zakładce Ustawienia, aby pobierać ceny.';return}
   if(busy)return;busy=true;$('refresh').disabled=true;$('quotes').textContent='Pobieram ceny…';
   const tickers=[...new Set(all.filter(x=>x.cur==='USD').map(x=>x.ticker))],failed=[];
   for(const sym of tickers){
