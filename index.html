@@ -46,7 +46,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <main>
 <header><h1>Mój portfel</h1>
 <nav class="row"><button id="exp">Eksportuj</button><button id="imp">Importuj</button><input type="file" id="file" accept=".json,application/json" hidden></nav></header>
-<nav class="tabs"><a href="#portfel">Wartość portfela</a><a href="#dodaj">Dodaj transakcję</a><a href="#wykres">Wykres w czasie</a><a href="#transakcje">Transakcje</a><a href="#zakonczone">Zakończone</a><a href="#tygodnie">Tygodnie i miesiące</a><a href="#ustawienia">Ustawienia</a></nav>
+<nav class="tabs"><a href="#portfel">Wartość portfela</a><a href="#dodaj">Dodaj transakcję</a><a href="#wykres">Wykres w czasie</a><a href="#transakcje">Transakcje</a><a href="#zakonczone">Zakończone</a><a href="#tygodnie">Tygodnie i miesiące</a><a href="#majatek">Stan posiadania</a><a href="#ustawienia">Ustawienia</a></nav>
 <p id="msg" role="status"></p>
 
 <section data-tab="portfel">
@@ -107,6 +107,23 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <div class="row" style="justify-content:flex-start"><label>Klucz API Finnhub<input id="apikey" type="password" autocomplete="off"></label></div>
 <p class="mut" id="nbp" role="status"></p>
 <p class="mut">Kursy walut pobierane są z NBP (tabela A). Wartość i udziały liczone są wg cen obecnych wpisanych w tabeli. Koszt to GBP × kurs z dnia zakupu; „szac.” oznacza brak tych danych i przeliczenie po obecnym kursie.</p></section>
+
+<section data-tab="majatek" hidden><h2>Stan posiadania</h2>
+<div class="mut">Razem</div><div id="wtotal" style="font-size:2rem;font-weight:700;color:var(--acc)"></div>
+<h2 style="margin-top:20px">Gotówka</h2>
+<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka USD<input data-w="usd" type="number" step="any" style="width:150px"></label></div>
+<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka GBP<input data-w="gbp" type="number" step="any" style="width:150px"></label></div>
+<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka EUR<input data-w="eur" type="number" step="any" style="width:150px"></label></div>
+<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka PLN<input data-w="pln" type="number" step="any" style="width:150px"></label></div>
+<p>Gotówka razem: <b id="wcash"></b></p>
+<h2>Portfel giełdowy</h2><p><b id="wport"></b> <span class="mut">(same akcje)</span></p>
+<h2>Konta</h2>
+<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>DEGIRO (GBP)<input id="degiro" type="number" min="0" step="any" style="width:150px"></label></div>
+<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Revolut<input data-w="rev" type="number" step="any" style="width:150px"></label><label>Waluta<select data-w="revc"><option>GBP</option><option>PLN</option><option>EUR</option><option>USD</option></select></label></div>
+<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Barclays<input data-w="bar" type="number" step="any" style="width:150px"></label><label>Waluta<select data-w="barc"><option>GBP</option><option>PLN</option><option>EUR</option><option>USD</option></select></label></div>
+<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Santander<input data-w="san" type="number" step="any" style="width:150px"></label><label>Waluta<select data-w="sanc"><option>GBP</option><option>PLN</option><option>EUR</option><option>USD</option></select></label></div>
+<p>Konta razem: <b id="wbank"></b></p>
+<p class="mut" id="wrates"></p></section>
 
 <section data-tab="transakcje" hidden><h2>Transakcje</h2>
 <div class="scroll"><table><thead><tr><th>Data</th><th>Typ</th><th>Ticker</th><th class="nm">Nazwa</th><th>Ilość</th><th>Cena</th><th>Prowizja</th><th>GBP</th><th>Kurs GBP</th><th>Kwota PLN</th><th>Akcje</th></tr></thead><tbody id="tx"></tbody></table></div>
@@ -179,6 +196,7 @@ function render(){
   P.forEach(x=>{const px=S.px[x.ticker+' '+x.cur];x.nopx=x.qty>0&&!(px>=0);x.pln=(x.nopx?x.pcost:x.qty?x.qty*px*rate[x.cur]:0)});
   P.sort((a,b)=>b.pln-a.pln);
   const sum=P.reduce((s,x)=>s+x.pln,0),all=sum+S.cash*S.gbp;
+  wealth(sum);
   const cash=S.cash*S.gbp;
   $('total').textContent=fmt(sum+cash)+' PLN';
   const cost=P.reduce((s,x)=>s+x.pcost,0),missing=P.filter(x=>x.nopx).map(x=>x.ticker);
@@ -241,6 +259,16 @@ function weekly(period=isoWeek){
     return {...b,gain,pct:base?gain/base*100:0,from:a.d};
   });
 }
+function wealth(portfolio){
+  const w=S.w??={},R={PLN:1,USD:S.usd,GBP:S.gbp,EUR:S.eur},n=k=>+w[k]||0;
+  const cash=['usd','gbp','eur','pln'].reduce((a,k)=>a+n(k)*R[k.toUpperCase()],0);
+  const bank=['rev','bar','san'].reduce((a,k)=>a+n(k)*R[w[k+'c']||'GBP'],0)+S.cash*S.gbp;
+  $('degiro').value=S.cash;
+  $('wcash').textContent=fmt(cash)+' PLN';$('wport').textContent=fmt(portfolio)+' PLN';$('wbank').textContent=fmt(bank)+' PLN';
+  $('wtotal').textContent=fmt(cash+portfolio+bank)+' PLN';
+  $('wrates').textContent=`Kursy: USD ${fmt(S.usd,4)}, GBP ${fmt(S.gbp,4)}, EUR ${fmt(S.eur,4)} PLN.`;
+  document.querySelectorAll('[data-w]').forEach(el=>{el.value=w[el.dataset.w]??(el.tagName==='SELECT'?'GBP':'')});
+}
 function weeks(){
   const all=weekly(),now=isoWeek(today()),sel=$('wy');
   const monthly=weekly(d=>({y:+d.slice(0,4),w:+d.slice(5,7)}));
@@ -300,7 +328,7 @@ function chart(){
   $('hdates').innerHTML=`<span>${new Date(t0).toISOString().slice(0,10)}</span><span>${new Date(t1).toISOString().slice(0,10)}</span>`;
 }
 function route(){
-  const tabs=['portfel','dodaj','wykres','transakcje','zakonczone','tygodnie','ustawienia'],h=location.hash.slice(1),cur=tabs.includes(h)?h:'portfel';
+  const tabs=['portfel','dodaj','wykres','transakcje','zakonczone','tygodnie','ustawienia','majatek'],h=location.hash.slice(1),cur=tabs.includes(h)?h:'portfel';
   document.querySelectorAll('[data-tab]').forEach(s=>s.hidden=s.dataset.tab!==cur);
   document.querySelectorAll('.tabs a').forEach(a=>a.hash==='#'+cur?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 }
@@ -356,6 +384,8 @@ $('pos').onchange=e=>{
 };
 $('sold').onchange=$('pos').onchange;
 $('wy').onchange=weeks;
+$('degiro').onchange=e=>{S.cash=Math.max(0,+e.target.value||0);$('cash').value=S.cash;persist();render()};
+document.querySelector('[data-tab="majatek"]').onchange=e=>{const k=e.target.dataset.w;if(!k)return;(S.w??={})[k]=e.target.value;persist();setTimeout(render)};
 document.querySelector('[data-tab="tygodnie"]').onclick=e=>{const b=e.target.closest('[data-info]');if(b)$('pick').textContent=b.dataset.info};
 $('wsave').onclick=()=>{
   snap();persist();render();
@@ -375,7 +405,7 @@ $('exp').onclick=async()=>{
 let pending=null;
 $('imp').onclick=()=>{
   if(pending){
-    if(commit(pending.tx,'Zaimportowano kopię.')){S.usd=pending.usd;S.gbp=pending.gbp||S.gbp;S.cash=pending.cash;S.eur=pending.eur;S.px=pending.px;S.hist=pending.hist;S.names=pending.names;S.pxd=pending.pxd;locked=false;persist();$('usd').value=S.usd;$('gbp').value=S.gbp;$('cash').value=S.cash;render();reset()}
+    if(commit(pending.tx,'Zaimportowano kopię.')){S.w=pending.w;S.usd=pending.usd;S.gbp=pending.gbp||S.gbp;S.cash=pending.cash;S.eur=pending.eur;S.px=pending.px;S.hist=pending.hist;S.names=pending.names;S.pxd=pending.pxd;locked=false;persist();$('usd').value=S.usd;$('gbp').value=S.gbp;$('cash').value=S.cash;render();reset()}
     pending=null;$('imp').textContent='Importuj';return;
   }
   $('file').click();
@@ -385,7 +415,7 @@ $('file').onchange=async e=>{
   try{
     const o=JSON.parse(await f.text());
     if(!Array.isArray(o.tx)||!o.tx.every(valid)||!o.tx.every(t=>/^[a-z0-9]+$/.test(t.id))||!(o.usd>0)||!(o.eur>0)||!positions(o.tx))throw 0;
-    pending={gbp:+o.gbp||0,cash:+o.cash||0,pxd:cleanNames(o.pxd),names:cleanNames(o.names),hist:cleanHist(o.hist),tx:o.tx,usd:+o.usd,eur:+o.eur,px:Object.fromEntries(Object.entries(o.px||{}).filter(([,v])=>Number.isFinite(v)&&v>=0))};
+    pending={w:Object.fromEntries(Object.entries(o.w||{}).filter(([,v])=>typeof v==='string')),gbp:+o.gbp||0,cash:+o.cash||0,pxd:cleanNames(o.pxd),names:cleanNames(o.names),hist:cleanHist(o.hist),tx:o.tx,usd:+o.usd,eur:+o.eur,px:Object.fromEntries(Object.entries(o.px||{}).filter(([,v])=>Number.isFinite(v)&&v>=0))};
     $('imp').textContent='Zastąp dane';
     say(`Plik ma ${o.tx.length} transakcji. Kliknij „Zastąp dane”, aby nadpisać obecne.`);
   }catch{say('To nie jest poprawna kopia portfela.')}
@@ -405,7 +435,7 @@ async function nbp(code,date){
 async function current(){
   try{
     const [u,e]=await Promise.all([nbp('USD',today()),nbp('GBP',today())]);
-    S.usd=u.mid;S.gbp=e.mid;$('usd').value=u.mid;$('gbp').value=e.mid;
+    S.usd=u.mid;S.gbp=e.mid;try{S.eur=(await nbp('EUR',today())).mid}catch{}$('usd').value=u.mid;$('gbp').value=e.mid;
     if(S.hist[today()])snap();persist();render();
     $('nbp').textContent=`Kursy NBP z ${u.effectiveDate}.`;
   }catch{$('nbp').textContent='Nie udało się pobrać kursów NBP. Możesz wpisać je ręcznie.'}
