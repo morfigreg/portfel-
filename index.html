@@ -56,6 +56,10 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <label>Kurs GBP → PLN<input id="gbp" type="number" min="0.0001" step="any"></label>
 <label>Gotówka w GBP<input id="cash" type="number" min="0" step="any"></label></div>
 <p class="mut">Kursy walut pobierane są z NBP (tabela A). Wartość i udziały liczone są wg cen obecnych wpisanych w tabeli. Koszt to GBP × kurs z dnia zakupu; „szac.” oznacza brak tych danych i przeliczenie po obecnym kursie.</p>
+<div class="row" style="justify-content:flex-start">
+<label>Klucz API Finnhub<input id="apikey" type="password" autocomplete="off"></label>
+<button type="button" class="main" id="refresh">Odśwież ceny akcji</button></div>
+<p class="mut" id="quotes" role="status"></p>
 <div id="chart"><div id="pie" role="img" aria-label="Udział pozycji"></div><div id="legend"></div></div>
 <p class="mut">Nagłówki ze znakiem ↕ sortują tabelę.</p>
 <div class="scroll"><table><thead><tr><th>Ticker</th><th class="nm">Nazwa</th><th>Ilość</th><th>Śr. cena</th><th>Śr. koszt w PLN</th><th>Cena obecna</th><th data-sort="val">Wartość obecna</th><th data-sort="gain">Zysk/strata</th><th data-sort="pct">Zysk %</th><th data-sort="days">Dni sesyjne</th><th data-sort="perDay">Zysk/strata na dzień</th><th data-sort="pctDay">Zysk % na dzień</th><th data-sort="pcost">Kapitał</th><th>Udział</th><th>Zrealizowany wynik</th></tr></thead><tbody id="pos"></tbody></table></div>
@@ -408,6 +412,32 @@ async function formRate(){
 F.date.onchange=formRate;
 F.addEventListener('reset',()=>setTimeout(formRate));
 current();formRate();
+
+const KEYNAME='portfel-finnhub';
+try{$('apikey').value=localStorage.getItem(KEYNAME)||''}catch{}
+$('apikey').onchange=e=>{try{localStorage.setItem(KEYNAME,e.target.value.trim())}catch{}refresh()};
+let busy=false;
+async function refresh(){
+  const key=$('apikey').value.trim(),all=positions(S.tx)||[];
+  if(!key){$('quotes').textContent='Wklej klucz Finnhub, aby pobierać ceny automatycznie.';return}
+  if(busy)return;busy=true;$('refresh').disabled=true;$('quotes').textContent='Pobieram ceny…';
+  const tickers=[...new Set(all.filter(x=>x.cur==='USD').map(x=>x.ticker))],failed=[];
+  for(const sym of tickers){
+    try{
+      const r=await fetch(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(sym)}&token=${encodeURIComponent(key)}`);
+      if(!r.ok)throw 0;
+      const q=await r.json();if(!(q.c>0))throw 0;
+      S.px[sym+' USD']=q.c;(S.pxd??={})[sym+' USD']=today();
+    }catch{failed.push(sym)}
+  }
+  const openFailed=all.some(x=>x.qty>0&&(x.cur!=='USD'||failed.includes(x.ticker)));
+  if(!openFailed)snap();
+  persist();render();
+  $('quotes').textContent=`Ceny: ${tickers.length-failed.length}/${tickers.length}, ${new Date().toLocaleTimeString('pl-PL')}.`+(failed.length?` Bez nowej ceny: ${failed.join(', ')}.`:'');
+  busy=false;$('refresh').disabled=false;
+}
+$('refresh').onclick=refresh;
+refresh();
 </script>
 </body>
 </html>
