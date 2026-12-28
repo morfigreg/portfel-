@@ -38,6 +38,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 .bars button{flex:1 0 30px;max-width:64px;padding:0;border:0;background:none;display:grid;grid-template-rows:70px 70px auto}
 .bars span{display:flex;flex-direction:column;justify-content:flex-end}.bars span:first-child{border-bottom:1px solid var(--mut)}.bars span+span{justify-content:flex-start}
 .bars i{display:block;margin:0 3px;border-radius:3px}.bars .up{background:var(--buy)}.bars .down{background:var(--sell)}.bars small{color:var(--mut);font-size:11px}
+#total small{font-size:1rem;font-weight:600}
 #msg{min-height:1.4em;color:var(--acc);margin:8px 0 0}
 .fx input,#pos input{width:90px}
 </style>
@@ -205,7 +206,8 @@ function render(){
   const sum=P.reduce((s,x)=>s+x.pln,0),all=sum+S.cash*S.gbp;
   wealth(all);
   const cash=S.cash*S.gbp;
-  $('total').textContent=fmt(sum+cash)+' PLN';
+  const dc=dayChange();
+  $('total').innerHTML=fmt(sum+cash)+' PLN'+(dc?` <small class="${dc.v<0?'Sprzedaż':'Kupno'}">(${dc.v>0?'+':''}${fmt(dc.v)} PLN, ${dc.p>0?'+':''}${fmt(dc.p)}%)</small>`:'');
   const cost=P.reduce((s,x)=>s+x.pcost,0),missing=P.filter(x=>x.nopx).map(x=>x.ticker);
   $('sub').textContent=`Akcje: ${fmt(sum)} PLN, gotówka: £${fmt(S.cash)} = ${fmt(cash)} PLN. Zainwestowane: ${fmt(cost)} PLN, zysk/strata: ${fmt(sum-cost)} PLN.`+(missing.length?` Brak ceny obecnej (${missing.join(', ')}), więc liczone po koszcie zakupu.`:'');
   let at=0;const stops=[];$('legend').innerHTML='';
@@ -287,6 +289,20 @@ function wealth(portfolio){
   drawNet();
   $('wrates').textContent=`Kursy: USD ${fmt(S.usd,4)}, GBP ${fmt(S.gbp,4)}, EUR ${fmt(S.eur,4)} PLN.`;
   document.querySelectorAll('[data-w]').forEach(el=>{el.value=w[el.dataset.w]??(el.tagName==='SELECT'?'GBP':'')});
+}
+// zmiana akcji w PLN względem zamknięcia poprzedniej sesji; kupna i sprzedaże z tego dnia nie udają zysku
+function dayChange(){
+  let now=0,base=0;const rp=S.usdPrev||S.usd;
+  for(const x of positions(S.tx)||[]){
+    if(x.cur!=='USD')continue;
+    const k=x.ticker+' USD',day=S.qd?.[k],tr=S.tx.filter(t=>t.cur==='USD'&&t.ticker===x.ticker&&t.date===day);
+    if(!x.qty&&!tr.length)continue;
+    const pc=S.pc?.[k],px=S.px[k];if(!(pc>0&&px>0))return null;
+    let had=x.qty,buy=0,sell=0;
+    for(const t of tr)if(t.type==='Kupno'){had-=t.qty;buy+=t.qty*t.price}else{had+=t.qty;sell+=t.qty*t.price}
+    now+=(x.qty*px+sell)*S.usd;base+=had*pc*rp+buy*S.usd;
+  }
+  return base>0?{v:now-base,p:(now-base)/base*100}:null;
 }
 function weeks(){
   const all=weekly(),now=isoWeek(today()),sel=$('wy');
@@ -499,7 +515,7 @@ async function nbp(code,date){
 async function current(){
   try{
     const [u,e]=await Promise.all([nbp('USD',today()),nbp('GBP',today())]);
-    S.usd=u.mid;S.gbp=e.mid;try{S.eur=(await nbp('EUR',today())).mid}catch{}$('usd').value=u.mid;$('gbp').value=e.mid;
+    S.usd=u.mid;S.gbp=e.mid;try{const r=await fetch('https://api.nbp.pl/api/exchangerates/rates/A/USD/last/2/?format=json');S.usdPrev=(await r.json()).rates[0].mid}catch{}try{S.eur=(await nbp('EUR',today())).mid}catch{}$('usd').value=u.mid;$('gbp').value=e.mid;
     if(S.hist[today()])snap();persist();render();
     $('nbp').textContent=`Kursy NBP z ${u.effectiveDate}.`;
   }catch{$('nbp').textContent='Nie udało się pobrać kursów NBP. Możesz wpisać je ręcznie.'}
@@ -528,7 +544,7 @@ async function refresh(){
       const r=await fetch(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(sym)}&token=${encodeURIComponent(key)}`);
       if(!r.ok)throw 0;
       const q=await r.json();if(!(q.c>0))throw 0;
-      S.px[sym+' USD']=q.c;(S.pxd??={})[sym+' USD']=today();
+      S.px[sym+' USD']=q.c;(S.pc??={})[sym+' USD']=q.pc;(S.qd??={})[sym+' USD']=new Date(q.t*1000).toISOString().slice(0,10);(S.pxd??={})[sym+' USD']=today();
     }catch{failed.push(sym)}
   }
   const openFailed=all.some(x=>x.qty>0&&(x.cur!=='USD'||failed.includes(x.ticker)));
