@@ -42,6 +42,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 .scroll:has(#pos) th:first-child,#pos td:first-child{position:sticky;left:0;z-index:1;background:var(--panel);border-right:1px solid var(--line)}
 #pos tr.warn td:first-child{background:#4a1f2a}
 #rsialert{background:#4a3a12;border:1px solid var(--acc);border-radius:8px;padding:10px;margin-top:0}
+#flform{margin-bottom:8px}
 #msg{min-height:1.4em;color:var(--acc);margin:8px 0 0}
 .fx input,#pos input{width:90px}
 </style>
@@ -50,7 +51,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <main>
 <header><h1>Mój portfel</h1>
 <nav class="row"><button id="exp">Eksportuj</button><button id="imp">Importuj</button><input type="file" id="file" accept=".json,application/json" hidden></nav></header>
-<nav class="tabs"><a href="#portfel">Wartość portfela</a><a href="#dodaj">Dodaj transakcję</a><a href="#wykres">Wykres w czasie</a><a href="#transakcje">Transakcje</a><a href="#zakonczone">Zakończone</a><a href="#tygodnie">Tygodnie i miesiące</a><a href="#majatek">Stan posiadania</a><a href="#ustawienia">Ustawienia</a></nav>
+<nav class="tabs"><a href="#portfel">Wartość portfela</a><a href="#dodaj">Dodaj transakcję</a><a href="#wykres">Wykres w czasie</a><a href="#transakcje">Transakcje</a><a href="#zakonczone">Zakończone</a><a href="#tygodnie">Tygodnie i miesiące</a><a href="#majatek">Stan posiadania</a><a href="#przeplywy">Wpływy i wydatki</a><a href="#ustawienia">Ustawienia</a></nav>
 <p id="msg" role="status"></p>
 
 <section data-tab="portfel">
@@ -133,9 +134,23 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <p class="mut" id="wrates"></p>
 <h2 style="margin-top:20px">Stan posiadania w czasie</h2>
 <button type="button" class="main" id="nsave">Zapisz dzisiejszy stan</button>
+<label style="max-width:180px;margin-top:10px">Skala od (PLN, puste = auto)<input id="nmin" type="number" min="0" step="1000"></label>
+<p><span style="color:var(--acc)">● Razem</span> &nbsp; <span style="color:var(--buy)">● Gotówka</span> &nbsp; <span style="color:#6ea8ff">● DEGIRO</span></p>
 <p class="mut" id="nrange"></p>
 <svg id="nchart" viewBox="0 0 600 260" preserveAspectRatio="none" role="img" aria-label="Stan posiadania w czasie" style="width:100%;height:220px;border-bottom:1px solid var(--line)"></svg>
 <div id="ndates" class="row mut"></div></section>
+
+<section data-tab="przeplywy" hidden><h2>Wpływy i wydatki</h2>
+<form id="flform">
+<label>Data<input name="date" type="date" required></label>
+<label>Rodzaj<select name="type"><option>Wpływ</option><option>Wydatek</option></select></label>
+<label>Kwota<input name="amt" type="number" min="0.01" step="any" required></label>
+<label>Waluta<select name="cur"><option>GBP</option><option>PLN</option><option>USD</option><option>EUR</option></select></label>
+<label>Opis<input name="desc" maxlength="120" required></label>
+<button class="main" id="flsave">Dodaj</button>
+</form>
+<p id="flsum"></p>
+<div class="scroll"><table><thead><tr><th>Data</th><th>Kwota</th><th class="nm">Opis</th><th>Akcje</th></tr></thead><tbody id="fl"></tbody></table></div></section>
 
 <section data-tab="transakcje" hidden><h2>Transakcje</h2>
 <div class="scroll"><table><thead><tr><th>Data</th><th>Typ</th><th>Ticker</th><th class="nm">Nazwa</th><th>Ilość</th><th>Cena</th><th>Prowizja</th><th>GBP</th><th>Kurs GBP</th><th>Kwota PLN</th><th>Akcje</th></tr></thead><tbody id="tx"></tbody></table></div>
@@ -260,7 +275,16 @@ function render(){
   chart();
   closed();
   weeks();
+  flows();
 }
+var flEdit=null,flArmed=null;
+function flows(){
+  const list=[...(S.flow||[])].sort((a,b)=>b.date.localeCompare(a.date)),R={PLN:1,USD:S.usd,GBP:S.gbp,EUR:S.eur};
+  const sum=(l,t)=>l.filter(x=>x.type===t).reduce((a,x)=>a+x.amt*R[x.cur],0),m=list.filter(x=>x.date.slice(0,7)===today().slice(0,7));
+  $('flsum').innerHTML=[['Ten miesiąc',m],['Razem',list]].map(([n,l])=>`${n}: <span class="Kupno">+${fmt(sum(l,'Wpływ'))}</span> <span class="Sprzedaż">−${fmt(sum(l,'Wydatek'))}</span> = <b>${fmt(sum(l,'Wpływ')-sum(l,'Wydatek'))} PLN</b>`).join('<br>');
+  $('fl').innerHTML=list.map(x=>`<tr><td>${x.date}</td><td class="${x.type==='Wpływ'?'Kupno':'Sprzedaż'}">${x.type==='Wpływ'?'+':'−'}${fmt(x.amt)} ${x.cur}</td><td class="nm" style="white-space:normal;min-width:160px">${esc(x.desc)}</td><td><button data-fe="${x.id}">Edytuj</button> <button data-fd="${x.id}">${flArmed===x.id?'Na pewno usuń':'Usuń'}</button></td></tr>`).join('')||'<tr><td colspan="4" class="mut">Brak wpisów.</td></tr>';
+}
+const validFlow=x=>x&&/^[a-z0-9]+$/.test(x.id)&&/^\d{4}-\d\d-\d\d$/.test(x.date)&&['Wpływ','Wydatek'].includes(x.type)&&['GBP','PLN','USD','EUR'].includes(x.cur)&&Number.isFinite(x.amt)&&x.amt>0&&typeof x.desc==='string';
 function isoWeek(date){
   const t=new Date(date);t.setUTCDate(t.getUTCDate()+3-(t.getUTCDay()+6)%7);
   const y=t.getUTCFullYear();return {y,w:1+Math.floor((t-Date.UTC(y,0,1))/6048e5)};
@@ -281,22 +305,33 @@ function weekly(period=isoWeek){
   });
 }
 let netTotal=0;
+let netCash=0,netDeg=0;
 function drawNet(){
-  const p=Object.entries(S.net||{}).sort().map(([d,v])=>({d,t:Date.parse(d),v}));
+  const p=Object.entries(S.net||{}).sort().map(([d,v])=>({d,t:Date.parse(d),total:v,c:S.netx?.[d]?.c,deg:S.netx?.[d]?.d}));
+  if(document.activeElement!==$('nmin'))$('nmin').value=S.nmin??'';
   if(!p.length){$('nchart').innerHTML='';$('ndates').innerHTML='';$('nrange').textContent='Jeszcze brak zapisów.';return}
-  const t0=p[0].t,t1=p.at(-1).t,max=Math.max(...p.map(x=>x.v),1),X=t=>t1===t0?300:8+(t-t0)/(t1-t0)*584,Y=v=>250-Math.max(0,v)/max*240;
-  $('nchart').innerHTML=`<path d="${p.map((x,i)=>`${i?'L':'M'}${X(x.t)},${Y(x.v)}`).join('')}" fill="none" stroke="var(--acc)" stroke-width="2" vector-effect="non-scaling-stroke"/>`+p.map(x=>`<path d="M${X(x.t)},${Y(x.v)}h0" stroke="var(--acc)" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`).join('');
-  $('nrange').textContent=`Ostatnio: ${fmt(p.at(-1).v)} PLN. Skala: od 0 do ${fmt(max)} PLN.`;
+  const lines=[['total','var(--acc)'],['c','var(--buy)'],['deg','#6ea8ff']];
+  const vals=p.flatMap(x=>lines.map(([k])=>x[k]).filter(Number.isFinite)),hi=Math.max(...vals,1);
+  let lo=Number.isFinite(S.nmin)?S.nmin:Math.floor(Math.min(...vals)*0.9/1000)*1000;
+  if(lo>=hi)lo=0;
+  const t0=p[0].t,t1=p.at(-1).t,X=t=>t1===t0?300:8+(t-t0)/(t1-t0)*584,Y=v=>250-(v-lo)/(hi-lo)*240;
+  $('nchart').innerHTML=lines.map(([k,col])=>{
+    const q=p.filter(x=>Number.isFinite(x[k]));
+    const path=(d,w)=>`<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
+    return path(q.map((x,i)=>`${i?'L':'M'}${X(x.t)},${Y(x[k])}`).join(''),2)+q.map(x=>path(`M${X(x.t)},${Y(x[k])}h0`,8)).join('');
+  }).join('');
+  const hidden=vals.some(v=>v<lo);
+  $('nrange').textContent=`Skala: od ${fmt(lo)} do ${fmt(hi)} PLN.`+(hidden?' Wartości poniżej skali nie są widoczne.':'');
   $('ndates').innerHTML=`<span>${p[0].d}</span><span>${p.at(-1).d}</span>`;
 }
-function saveNet(){(S.net??={})[today()]=netTotal;persist();drawNet()}
+function saveNet(){(S.net??={})[today()]=netTotal;(S.netx??={})[today()]={c:netCash,d:netDeg};persist();drawNet()}
 function wealth(portfolio){
   const w=S.w??={},R={PLN:1,USD:S.usd,GBP:S.gbp,EUR:S.eur},n=k=>+w[k]||0;
   const cash=['usd','gbp','eur','pln'].reduce((a,k)=>a+n(k)*R[k.toUpperCase()],0);
   const bank=['rev','bar','san'].reduce((a,k)=>a+n(k)*R[w[k+'c']||'GBP'],0)+portfolio;
   const fx=['usd','gbp','eur'].reduce((a,k)=>a+(S[k+'Prev']?n(k)*(S[k]-S[k+'Prev']):0),0),base=cash-fx;
   $('wcash').innerHTML=fmt(cash)+' PLN'+(S.usdPrev&&base>0?` <small class="${fx<0?'Sprzedaż':'Kupno'}">(${fx>0?'+':''}${fmt(fx)} PLN, ${fx>0?'+':''}${fmt(fx/base*100)}%)</small>`:'');$('wdeg').textContent=fmt(portfolio)+' PLN';$('wbank').textContent=fmt(bank)+' PLN';
-  netTotal=cash+bank;
+  netTotal=cash+bank;netCash=cash;netDeg=portfolio;
   const prev=Object.entries(S.net||{}).filter(([d])=>d<today()).sort().at(-1),dv=prev?netTotal-prev[1]:0;
   $('wtotal').innerHTML=fmt(netTotal)+' PLN'+(prev&&prev[1]>0?` <small class="${dv<0?'Sprzedaż':'Kupno'}">(${dv>0?'+':''}${fmt(dv)} PLN, ${dv>0?'+':''}${fmt(dv/prev[1]*100)}%) od ${prev[0]}</small>`:'');
   drawNet();
@@ -376,7 +411,7 @@ function chart(){
   $('hdates').innerHTML=`<span>${new Date(t0).toISOString().slice(0,10)}</span><span>${new Date(t1).toISOString().slice(0,10)}</span>`;
 }
 function route(){
-  const tabs=['portfel','dodaj','wykres','transakcje','zakonczone','tygodnie','ustawienia','majatek'],h=location.hash.slice(1),cur=tabs.includes(h)?h:'portfel';
+  const tabs=['portfel','dodaj','wykres','transakcje','zakonczone','tygodnie','ustawienia','majatek','przeplywy'],h=location.hash.slice(1),cur=tabs.includes(h)?h:'portfel';
   document.querySelectorAll('[data-tab]').forEach(s=>s.hidden=s.dataset.tab!==cur);
   document.querySelectorAll('.tabs a').forEach(a=>a.hash==='#'+cur?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 }
@@ -432,6 +467,20 @@ $('pos').onchange=e=>{
 };
 $('sold').onchange=$('pos').onchange;
 $('wy').onchange=weeks;
+const FL=$('flform');
+const flReset=()=>{flEdit=null;FL.reset();FL.date.value=today();$('flsave').textContent='Dodaj'};
+FL.onsubmit=e=>{
+  e.preventDefault();const d=Object.fromEntries(new FormData(FL));
+  const x={id:flEdit||Date.now().toString(36),date:d.date,type:d.type,amt:+d.amt,cur:d.cur,desc:d.desc.trim()};
+  if(!validFlow(x))return say('Sprawdź pola.');
+  S.flow=[...(S.flow||[]).filter(y=>y.id!==x.id),x];persist();flReset();flows();say('Zapisano.');
+};
+$('fl').onclick=e=>{
+  const {fe,fd}=e.target.dataset;
+  if(fe){const x=S.flow.find(y=>y.id===fe);flEdit=fe;for(const k of ['date','type','amt','cur','desc'])FL.elements[k].value=x[k];$('flsave').textContent='Zapisz zmiany';FL.scrollIntoView()}
+  else if(fd){if(flArmed!==fd){flArmed=fd;return flows()}S.flow=S.flow.filter(y=>y.id!==fd);flArmed=null;persist();flReset();flows()}
+};
+flReset();
 function parseDegiro(text){
   const t=text.replace(/(\d),(\d\d)(?!\d)/g,'$1.$2');
   const d=t.match(/(\d\d)\/(\d\d)\/(\d{4})/);
@@ -478,6 +527,7 @@ $('paste').oninput=e=>{
   say('Formularz wypełniony. Sprawdź dane i kliknij Dodaj.');
 };
 document.querySelector('[data-tab="majatek"]').onchange=e=>{const k=e.target.dataset.w;if(!k)return;(S.w??={})[k]=e.target.value;persist();setTimeout(()=>{render();saveNet()})};
+$('nmin').onchange=e=>{e.stopPropagation();const v=e.target.value;if(v==='')delete S.nmin;else S.nmin=+v;persist();drawNet()};
 $('nsave').onclick=()=>{saveNet();say('Zapisano dzisiejszy stan posiadania.')};
 document.querySelector('[data-tab="tygodnie"]').onclick=e=>{const b=e.target.closest('[data-info]');if(b)$('pick').textContent=b.dataset.info};
 $('wsave').onclick=()=>{
@@ -498,7 +548,7 @@ $('exp').onclick=async()=>{
 let pending=null;
 $('imp').onclick=()=>{
   if(pending){
-    if(commit(pending.tx,'Zaimportowano kopię.')){S.w=pending.w;S.net=pending.net;S.usd=pending.usd;S.gbp=pending.gbp||S.gbp;S.cash=pending.cash;S.eur=pending.eur;S.px=pending.px;S.hist=pending.hist;S.names=pending.names;S.pxd=pending.pxd;locked=false;persist();$('usd').value=S.usd;$('gbp').value=S.gbp;$('cash').value=S.cash;render();reset()}
+    if(commit(pending.tx,'Zaimportowano kopię.')){S.w=pending.w;S.net=pending.net;S.flow=pending.flow;S.netx=pending.netx;S.nmin=pending.nmin;S.usd=pending.usd;S.gbp=pending.gbp||S.gbp;S.cash=pending.cash;S.eur=pending.eur;S.px=pending.px;S.hist=pending.hist;S.names=pending.names;S.pxd=pending.pxd;locked=false;persist();$('usd').value=S.usd;$('gbp').value=S.gbp;$('cash').value=S.cash;render();reset()}
     pending=null;$('imp').textContent='Importuj';return;
   }
   $('file').click();
@@ -508,7 +558,7 @@ $('file').onchange=async e=>{
   try{
     const o=JSON.parse(await f.text());
     if(!Array.isArray(o.tx)||!o.tx.every(valid)||!o.tx.every(t=>/^[a-z0-9]+$/.test(t.id))||!(o.usd>0)||!(o.eur>0)||!positions(o.tx))throw 0;
-    pending={net:Object.fromEntries(Object.entries(o.net||{}).filter(([d,v])=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(v))),w:Object.fromEntries(Object.entries(o.w||{}).filter(([,v])=>typeof v==='string')),gbp:+o.gbp||0,cash:+o.cash||0,pxd:cleanNames(o.pxd),names:cleanNames(o.names),hist:cleanHist(o.hist),tx:o.tx,usd:+o.usd,eur:+o.eur,px:Object.fromEntries(Object.entries(o.px||{}).filter(([,v])=>Number.isFinite(v)&&v>=0))};
+    pending={flow:Array.isArray(o.flow)?o.flow.filter(validFlow):[],netx:Object.fromEntries(Object.entries(o.netx||{}).filter(([d,v])=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(v?.c)&&Number.isFinite(v?.d))),nmin:Number.isFinite(o.nmin)?o.nmin:undefined,net:Object.fromEntries(Object.entries(o.net||{}).filter(([d,v])=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(v))),w:Object.fromEntries(Object.entries(o.w||{}).filter(([,v])=>typeof v==='string')),gbp:+o.gbp||0,cash:+o.cash||0,pxd:cleanNames(o.pxd),names:cleanNames(o.names),hist:cleanHist(o.hist),tx:o.tx,usd:+o.usd,eur:+o.eur,px:Object.fromEntries(Object.entries(o.px||{}).filter(([,v])=>Number.isFinite(v)&&v>=0))};
     $('imp').textContent='Zastąp dane';
     say(`Plik ma ${o.tx.length} transakcji. Kliknij „Zastąp dane”, aby nadpisać obecne.`);
   }catch{say('To nie jest poprawna kopia portfela.')}
