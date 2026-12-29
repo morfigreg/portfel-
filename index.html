@@ -63,6 +63,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <div class="row" style="justify-content:flex-start">
 <button type="button" class="main" id="refresh">Odśwież ceny akcji</button></div>
 <p class="mut" id="quotes" role="status"></p>
+<p class="mut" id="rsimsg" role="status"></p>
 <div id="chart"><div id="pie" role="img" aria-label="Udział pozycji"></div><div id="legend"></div></div>
 <p class="mut">Nagłówki ze znakiem ↕ sortują tabelę.</p>
 <div class="scroll"><table><thead><tr><th data-sort="ticker">Ticker</th><th class="nm" data-sort="nm">Nazwa</th><th>Ilość</th><th>Śr. cena</th><th>Śr. koszt w PLN</th><th>Cena obecna</th><th data-sort="val">Wartość obecna</th><th data-sort="gain">Zysk/strata</th><th data-sort="pct">Zysk %</th><th data-sort="days">Dni sesyjne</th><th data-sort="perDay">Zysk/strata na dzień</th><th data-sort="pctDay">Zysk % na dzień</th><th data-sort="pcost">Kapitał</th><th data-sort="share">Udział</th><th>Zrealizowany wynik</th><th data-sort="rsi">RSI (14)</th></tr></thead><tbody id="pos"></tbody></table></div>
@@ -313,7 +314,7 @@ function drawNet(){
   const lines=[['total','var(--acc)'],['c','var(--buy)'],['deg','#6ea8ff']];
   const vals=p.flatMap(x=>lines.map(([k])=>x[k]).filter(Number.isFinite)),hi=Math.max(...vals,1);
   let lo=Number.isFinite(S.nmin)?S.nmin:Math.floor(Math.min(...vals)*0.9/1000)*1000;
-  if(lo>=hi)lo=0;
+  const tooHigh=lo>=hi;if(tooHigh)lo=0;
   const t0=p[0].t,t1=p.at(-1).t,X=t=>t1===t0?300:8+(t-t0)/(t1-t0)*584,Y=v=>250-(v-lo)/(hi-lo)*240;
   $('nchart').innerHTML=lines.map(([k,col])=>{
     const q=p.filter(x=>Number.isFinite(x[k]));
@@ -321,7 +322,7 @@ function drawNet(){
     return path(q.map((x,i)=>`${i?'L':'M'}${X(x.t)},${Y(x[k])}`).join(''),2)+q.map(x=>path(`M${X(x.t)},${Y(x[k])}h0`,8)).join('');
   }).join('');
   const hidden=vals.some(v=>v<lo);
-  $('nrange').textContent=`Skala: od ${fmt(lo)} do ${fmt(hi)} PLN.`+(hidden?' Wartości poniżej skali nie są widoczne.':'');
+  $('nrange').textContent=`Skala: od ${fmt(lo)} do ${fmt(hi)} PLN.`+(tooHigh?` Wpisane ${fmt(S.nmin)} to więcej niż najwyższa wartość, więc skala zaczyna się od 0.`:hidden?' Wartości poniżej skali nie są widoczne.':'');
   $('ndates').innerHTML=`<span>${p[0].d}</span><span>${p.at(-1).d}</span>`;
 }
 function saveNet(){(S.net??={})[today()]=netTotal;(S.netx??={})[today()]={c:netCash,d:netDeg};persist();drawNet()}
@@ -527,7 +528,7 @@ $('paste').oninput=e=>{
   say('Formularz wypełniony. Sprawdź dane i kliknij Dodaj.');
 };
 document.querySelector('[data-tab="majatek"]').onchange=e=>{const k=e.target.dataset.w;if(!k)return;(S.w??={})[k]=e.target.value;persist();setTimeout(()=>{render();saveNet()})};
-$('nmin').onchange=e=>{e.stopPropagation();const v=e.target.value;if(v==='')delete S.nmin;else S.nmin=+v;persist();drawNet()};
+$('nmin').oninput=e=>{e.stopPropagation();const v=e.target.value;if(v==='')delete S.nmin;else S.nmin=+v;persist();drawNet()};
 $('nsave').onclick=()=>{saveNet();say('Zapisano dzisiejszy stan posiadania.')};
 document.querySelector('[data-tab="tygodnie"]').onclick=e=>{const b=e.target.closest('[data-info]');if(b)$('pick').textContent=b.dataset.info};
 $('wsave').onclick=()=>{
@@ -639,7 +640,8 @@ async function refreshRSI(){
     }catch(e){failed++;reason=String(e.message).split(key).join('***').slice(0,200);if(/api ?key|credits/i.test(reason)){failed=Math.min(8,list.length);break}}
   }
   persist();render();
-  if(failed||list.length>8)say(`RSI: nie pobrano dla ${failed+Math.max(0,list.length-8)} spółek. Spróbuj za minutę.`+(reason?` Twelve Data: ${reason}`:''));
+  $('rsimsg').textContent='';
+  if(failed||list.length>8)$('rsimsg').textContent=(`RSI: nie pobrano dla ${failed+Math.max(0,list.length-8)} spółek. Spróbuj za minutę.`+(reason?` Twelve Data: ${reason}`:''));
   rsiBusy=false;
 }
 $('refresh').addEventListener('click',refreshRSI);
