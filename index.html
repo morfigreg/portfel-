@@ -45,6 +45,8 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 #flform{margin-bottom:8px}
 #galert{background:#5a3214;border:1px solid #ff9f43;border-radius:8px;padding:10px;margin-top:0}
 #guard tr.warn{background:#4a1f2a}
+th[data-gs]{cursor:pointer}th[data-gs]::after{content:attr(data-mark)}
+#guard td:first-child,th[data-gs="ticker"]{position:sticky;left:0;background:var(--panel)}#guard tr.warn td:first-child{background:#4a1f2a}
 #msg{min-height:1.4em;color:var(--acc);margin:8px 0 0}
 .fx input,#pos input{width:90px}
 </style>
@@ -53,7 +55,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <main>
 <header><h1>Mój portfel</h1>
 <nav class="row"><button id="exp">Eksportuj</button><button id="imp">Importuj</button><input type="file" id="file" accept=".json,application/json" hidden></nav></header>
-<nav class="tabs"><a href="#portfel">Wartość portfela</a><a href="#dodaj">Dodaj transakcję</a><a href="#wykres">Wykres w czasie</a><a href="#transakcje">Transakcje</a><a href="#zakonczone">Zakończone</a><a href="#tygodnie">Tygodnie i miesiące</a><a href="#majatek">Stan posiadania</a><a href="#przeplywy">Wpływy i wydatki</a><a href="#ustawienia">Ustawienia</a></nav>
+<nav class="tabs"><a href="#portfel">Wartość portfela</a><a href="#ochrona">Ochrona zysku</a><a href="#dodaj">Dodaj transakcję</a><a href="#wykres">Wykres w czasie</a><a href="#transakcje">Transakcje</a><a href="#zakonczone">Zakończone</a><a href="#tygodnie">Tygodnie i miesiące</a><a href="#majatek">Stan posiadania</a><a href="#przeplywy">Wpływy i wydatki</a><a href="#ustawienia">Ustawienia</a></nav>
 <p id="msg" role="status"></p>
 
 <section data-tab="portfel">
@@ -72,9 +74,9 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 <div class="scroll"><table><thead><tr><th data-sort="ticker">Ticker</th><th class="nm" data-sort="nm">Nazwa</th><th>Ilość</th><th>Śr. cena</th><th>Śr. koszt w PLN</th><th>Cena obecna</th><th data-sort="val">Wartość obecna</th><th data-sort="gain">Zysk/strata</th><th data-sort="pct">Zysk %</th><th data-sort="days">Dni sesyjne</th><th data-sort="perDay">Zysk/strata na dzień</th><th data-sort="pctDay">Zysk % na dzień</th><th data-sort="pcost">Kapitał</th><th data-sort="share">Udział</th><th>Zrealizowany wynik</th><th data-sort="rsi">RSI (14)</th></tr></thead><tbody id="pos"></tbody></table></div>
 </section>
 
-<section data-tab="portfel" id="gsec"><h2>Ochrona zysku</h2>
+<section data-tab="ochrona" id="gsec" hidden><h2>Ochrona zysku</h2>
 <label style="max-width:220px">Alert, gdy oddane (% zysku ze szczytu)<input id="gthr" type="number" min="5" max="100" step="5"></label>
-<div class="scroll" style="margin-top:10px"><table><thead><tr><th>Ticker</th><th>Średnia</th><th>Szczyt</th><th>Teraz</th><th>Zysk na szczycie</th><th>Zysk teraz</th><th>Oddane</th><th>Poziom alertu</th></tr></thead><tbody id="guard"></tbody></table></div>
+<div class="scroll" style="margin-top:10px"><table><thead><tr><th data-gs="ticker">Ticker</th><th data-gs="avg">Średnia</th><th data-gs="peak">Szczyt</th><th data-gs="px">Teraz</th><th data-gs="top">Zysk na szczycie</th><th data-gs="now">Zysk teraz</th><th data-gs="gave">Oddane</th><th data-gs="level">Poziom alertu</th></tr></thead><tbody id="guard"></tbody></table></div>
 <p class="mut">Ceny w USD. Pokazuję spółki, które osiągnęły co najmniej +10% od Twojej średniej. Szczyt pochodzi z dziennych maksimów (Twelve Data) od dnia po zakupie; możesz go poprawić. To alert, nie zlecenie sprzedaży.</p></section>
 
 <section data-tab="wykres" hidden><h2>Wykres w czasie</h2>
@@ -362,18 +364,22 @@ function dayChange(){
   }
   return base>0?{v:now-base,p:(now-base)/base*100}:null;
 }
+var gs;
 function guard(P){
+  gs??={key:'ticker',dir:1};
   S.peak??={};const thr=S.gthr||40,hit=[];
   if(document.activeElement!==$('gthr'))$('gthr').value=thr;
-  $('guard').innerHTML=P.filter(x=>x.qty>0&&x.cur==='USD').map(x=>{
+  const rows=P.filter(x=>x.qty>0&&x.cur==='USD').map(x=>{
     const t=x.ticker,k=t+' USD',px=S.px[k],avg=x.cost/x.qty;
     let p=S.peak[t];if(!p||p.since!==x.since)p=S.peak[t]={since:x.since,v:0,at:0};
     if(px>p.v&&S.pxd?.[k]>x.since)p.v=px;
-    if(!(px>0)||!(p.v>=avg*1.1))return '';
+    if(!(px>0)||!(p.v>=avg*1.1))return null;
     const gave=(p.v-px)/(p.v-avg)*100,level=avg+(p.v-avg)*(1-thr/100),bad=gave>=thr;
     if(bad)hit.push(`${t}: oddane ${fmt(Math.min(gave,100))}%${px<=avg?' (cały zysk)':''}`);
-    return `<tr class="${bad?'warn':''}"><td>${t}</td><td>${fmt(avg,4)}</td><td><input type="number" step="any" min="0" data-pk="${t}" value="${p.v}" style="width:90px"></td><td>${fmt(px)}</td><td>${fmt((p.v/avg-1)*100)}%</td><td>${fmt((px/avg-1)*100)}%</td><td>${fmt(gave)}%</td><td>${fmt(level)}</td></tr>`;
-  }).join('')||'<tr><td colspan="8" class="mut">Żadna pozycja nie miała jeszcze +10%.</td></tr>';
+    return {ticker:t,avg,peak:p.v,px,top:(p.v/avg-1)*100,now:(px/avg-1)*100,gave,level,html:`<tr class="${bad?'warn':''}"><td>${t}</td><td>${fmt(avg,4)}</td><td><input type="number" step="any" min="0" data-pk="${t}" value="${p.v}" style="width:90px"></td><td>${fmt(px)}</td><td>${fmt((p.v/avg-1)*100)}%</td><td>${fmt((px/avg-1)*100)}%</td><td>${fmt(gave)}%</td><td>${fmt(level)}</td></tr>`};
+  }).filter(Boolean).sort((a,b)=>(gs.key==='ticker'?a.ticker.localeCompare(b.ticker):a[gs.key]-b[gs.key])*gs.dir);
+  document.querySelectorAll('[data-gs]').forEach(h=>{h.tabIndex=0;h.dataset.mark=h.dataset.gs===gs.key?(gs.dir>0?' ▲':' ▼'):' ↕'});
+  $('guard').innerHTML=rows.map(r=>r.html).join('')||'<tr><td colspan="8" class="mut">Żadna pozycja nie miała jeszcze +10%.</td></tr>';
   $('galert').hidden=!hit.length;$('galert').textContent='Ochrona zysku: '+hit.join(', ');
 }
 async function peaks(){
@@ -449,7 +455,7 @@ function chart(){
   $('hdates').innerHTML=`<span>${new Date(t0).toISOString().slice(0,10)}</span><span>${new Date(t1).toISOString().slice(0,10)}</span>`;
 }
 function route(){
-  const tabs=['portfel','dodaj','wykres','transakcje','zakonczone','tygodnie','ustawienia','majatek','przeplywy'],h=location.hash.slice(1),cur=tabs.includes(h)?h:'portfel';
+  const tabs=['portfel','dodaj','wykres','transakcje','zakonczone','tygodnie','ustawienia','majatek','przeplywy','ochrona'],h=location.hash.slice(1),cur=tabs.includes(h)?h:'portfel';
   document.querySelectorAll('[data-tab]').forEach(s=>s.hidden=s.dataset.tab!==cur);
   document.querySelectorAll('.tabs a').forEach(a=>a.hash==='#'+cur?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 }
@@ -505,6 +511,10 @@ $('pos').onchange=e=>{
 };
 $('sold').onchange=$('pos').onchange;
 $('wy').onchange=weeks;
+document.querySelectorAll('[data-gs]').forEach(h=>{
+  h.onclick=()=>{const key=h.dataset.gs;gs={key,dir:gs.key===key?-gs.dir:key==='ticker'?1:-1};render()};
+  h.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();h.click()}};
+});
 $('gsec').onchange=e=>{
   if(e.target.id==='gthr')S.gthr=Math.min(100,Math.max(5,+e.target.value||40));
   const t=e.target.dataset.pk;if(t&&+e.target.value>0){S.peak[t].v=+e.target.value;S.peak[t].manual=true}
