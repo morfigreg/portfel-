@@ -575,16 +575,16 @@ async function refreshRSI(){
   // darmowy plan: 8 zapytań na minutę, więc świeże wyniki (15 min) pomijamy, a najstarsze bierzemy pierwsze
   const list=(positions(S.tx)||[]).filter(x=>x.cur==='USD'&&x.qty>0).map(x=>x.ticker)
     .filter(t=>!(Date.now()-S.rsi[t]?.at<9e5)).sort((a,b)=>(S.rsi[a]?.at||0)-(S.rsi[b]?.at||0));
-  let failed=0;
+  let failed=0,reason='';
   for(const t of list.slice(0,8)){
     try{
       const j=await (await fetch(`https://api.twelvedata.com/rsi?symbol=${encodeURIComponent(t)}&interval=1day&time_period=14&outputsize=1&apikey=${encodeURIComponent(key)}`)).json();
-      const v=parseFloat(j.values?.[0]?.rsi);if(!Number.isFinite(v))throw 0;
+      const v=parseFloat(j.values?.[0]?.rsi);if(!Number.isFinite(v))throw new Error(j.message||'brak danych');
       S.rsi[t]={v,at:Date.now()};
-    }catch{failed++}
+    }catch(e){failed++;reason=String(e.message).split(key).join('***').slice(0,200);if(/api ?key|credits/i.test(reason)){failed=Math.min(8,list.length);break}}
   }
   persist();render();
-  if(failed||list.length>8)say(`RSI: nie pobrano dla ${failed+Math.max(0,list.length-8)} spółek. Spróbuj za minutę.`);
+  if(failed||list.length>8)say(`RSI: nie pobrano dla ${failed+Math.max(0,list.length-8)} spółek. Spróbuj za minutę.`+(reason?` Twelve Data: ${reason}`:''));
   rsiBusy=false;
 }
 $('refresh').addEventListener('click',refreshRSI);
