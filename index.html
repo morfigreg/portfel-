@@ -49,6 +49,9 @@ th[data-gs]{cursor:pointer}th[data-gs]::after{content:attr(data-mark)}
 #guard td:first-child,th[data-gs="ticker"]{position:sticky;left:0;background:var(--panel)}#guard tr.warn td:first-child{background:#4a1f2a}
 #pos input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
 #peakalert p{background:#14493a;border:1px solid var(--buy);border-radius:8px;padding:10px;margin:0 0 10px}
+.scroll:has(#pos),.scroll:has(#guard){max-height:70vh;overflow:auto}
+.scroll:has(#pos) th,.scroll:has(#guard) th{position:sticky;top:0;z-index:2;background:var(--panel)}
+.scroll:has(#pos) th:first-child,.scroll:has(#guard) th:first-child{left:0;z-index:3}
 #msg{min-height:1.4em;color:var(--acc);margin:8px 0 0}
 .fx input,#pos input{width:90px}
 </style>
@@ -610,8 +613,14 @@ $('nmin').oninput=e=>{e.stopPropagation();const v=e.target.value;if(v==='')delet
 $('nchart').onclick=e=>{
   if(!netPts.length)return;
   const r=$('nchart').getBoundingClientRect(),at=(e.clientX-r.left)/r.width*600;
-  const q=netPts.reduce((a,b)=>Math.abs(b.x-at)<Math.abs(a.x-at)?b:a),v=n=>Number.isFinite(n)?fmt(n)+' PLN':'brak zapisu';
-  $('npick').innerHTML=`<b>${q.d}</b><br>Razem: ${v(q.total)}<br>Gotówka: ${v(q.c)}<br>DEGIRO: ${v(q.deg)}`;
+  const q=netPts.reduce((a,b)=>Math.abs(b.x-at)<Math.abs(a.x-at)?b:a),prev=netPts[netPts.indexOf(q)-1];
+  const v=k=>{
+    const n=q[k];if(!Number.isFinite(n))return 'brak zapisu';
+    const b=prev?.[k];if(!Number.isFinite(b))return fmt(n)+' PLN';
+    const d=n-b,plus=d>0?'+':'';
+    return `${fmt(n)} PLN <span class="${d<0?'Sprzedaż':'Kupno'}">(${plus}${fmt(d)} PLN${b?`, ${plus}${fmt(d/Math.abs(b)*100)}%`:''})</span>`;
+  };
+  $('npick').innerHTML=`<b>${q.d}</b>${prev?` <span class="mut">zmiana od ${prev.d}</span>`:''}<br>Razem: ${v('total')}<br>Gotówka: ${v('c')}<br>DEGIRO: ${v('deg')}`;
   $('nmark')?.remove();
   $('nchart').insertAdjacentHTML('beforeend',`<path id="nmark" d="M${q.x},0V260" stroke="var(--mut)" stroke-width="1" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>`);
 };
