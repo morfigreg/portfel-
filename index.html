@@ -52,6 +52,9 @@ th[data-gs]{cursor:pointer}th[data-gs]::after{content:attr(data-mark)}
 .scroll:has(#pos),.scroll:has(#guard){max-height:70vh;overflow:auto}
 .scroll:has(#pos) th,.scroll:has(#guard) th{position:sticky;top:0;z-index:2;background:var(--panel)}
 .scroll:has(#pos) th:first-child,.scroll:has(#guard) th:first-child{left:0;z-index:3}
+.row:has([id^=fx-]){flex-wrap:nowrap}
+[id^=fx-]{font-size:13px;white-space:nowrap}
+#wtotal small,#wcash small{display:block;font-size:13px;white-space:nowrap}
 #msg{min-height:1.4em;color:var(--acc);margin:8px 0 0}
 .fx input,#pos input{width:90px}
 </style>
@@ -137,10 +140,10 @@ th[data-gs]{cursor:pointer}th[data-gs]::after{content:attr(data-mark)}
 <section data-tab="majatek" hidden><h2>Stan posiadania</h2>
 <div class="mut">Razem</div><div id="wtotal" style="font-size:2rem;font-weight:700;color:var(--acc)"></div>
 <h2 style="margin-top:20px">Gotówka</h2>
-<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka USD<input data-w="usd" type="number" step="any" style="width:150px"></label><span id="fx-usd" style="align-self:end;padding-bottom:9px"></span></div>
-<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka GBP<input data-w="gbp" type="number" step="any" style="width:150px"></label><span id="fx-gbp" style="align-self:end;padding-bottom:9px"></span></div>
-<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka EUR<input data-w="eur" type="number" step="any" style="width:150px"></label><span id="fx-eur" style="align-self:end;padding-bottom:9px"></span></div>
-<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka PLN<input data-w="pln" type="number" step="any" style="width:150px"></label></div>
+<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka USD<input data-w="usd" type="number" step="any" style="width:104px"></label><span id="fx-usd" style="align-self:end;padding-bottom:9px"></span></div>
+<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka GBP<input data-w="gbp" type="number" step="any" style="width:104px"></label><span id="fx-gbp" style="align-self:end;padding-bottom:9px"></span></div>
+<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka EUR<input data-w="eur" type="number" step="any" style="width:104px"></label><span id="fx-eur" style="align-self:end;padding-bottom:9px"></span></div>
+<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka PLN<input data-w="pln" type="number" step="any" style="width:104px"></label></div>
 <p>Gotówka razem: <b id="wcash"></b></p>
 <h2>Konta</h2>
 <p>DEGIRO (akcje + gotówka): <b id="wdeg"></b></p>
