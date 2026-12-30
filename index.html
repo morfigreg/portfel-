@@ -56,7 +56,7 @@ th[data-gs]{cursor:pointer}th[data-gs]::after{content:attr(data-mark)}
 <main>
 <header><h1>Mój portfel</h1>
 <nav class="row"><button id="exp">Eksportuj</button><button id="imp">Importuj</button><input type="file" id="file" accept=".json,application/json" hidden></nav></header>
-<nav class="tabs"><a href="#portfel">Wartość portfela</a><a href="#ochrona">Ochrona zysku</a><a href="#dodaj">Dodaj transakcję</a><a href="#wykres">Wykres w czasie</a><a href="#transakcje">Transakcje</a><a href="#zakonczone">Zakończone</a><a href="#tygodnie">Tygodnie i miesiące</a><a href="#majatek">Stan posiadania</a><a href="#przeplywy">Wpływy i wydatki</a><a href="#ustawienia">Ustawienia</a></nav>
+<nav class="tabs"><a href="#portfel">Wartość portfela</a><a href="#ochrona">Ochrona</a><a href="#dodaj">Dodaj transakcję</a><a href="#wykres">Wykres w czasie</a><a href="#transakcje">Transakcje</a><a href="#zakonczone">Zakończone</a><a href="#tygodnie">Tygodnie i miesiące</a><a href="#majatek">Stan posiadania</a><a href="#przeplywy">Wpływy i wydatki</a><a href="#ustawienia">Ustawienia</a></nav>
 <p id="msg" role="status"></p>
 
 <section data-tab="portfel">
@@ -75,10 +75,10 @@ th[data-gs]{cursor:pointer}th[data-gs]::after{content:attr(data-mark)}
 <div class="scroll"><table><thead><tr><th data-sort="ticker">Ticker</th><th>Zlecenia</th><th class="nm" data-sort="nm">Nazwa</th><th>Ilość</th><th>Śr. cena</th><th>Śr. koszt w PLN</th><th>Cena obecna</th><th data-sort="val">Wartość obecna</th><th data-sort="gain">Zysk/strata</th><th data-sort="pct">Zysk %</th><th data-sort="days">Dni sesyjne</th><th data-sort="perDay">Zysk/strata na dzień</th><th data-sort="pctDay">Zysk % na dzień</th><th data-sort="pcost">Kapitał</th><th data-sort="share">Udział</th><th>Zrealizowany wynik</th><th data-sort="rsi">RSI (14)</th></tr></thead><tbody id="pos"></tbody></table></div>
 </section>
 
-<section data-tab="ochrona" id="gsec" hidden><h2>Ochrona zysku</h2>
+<section data-tab="ochrona" id="gsec" hidden><h2>Ochrona</h2>
 <label style="max-width:220px">Alert, gdy oddane (% zysku ze szczytu)<input id="gthr" type="number" min="5" max="100" step="5"></label>
-<div class="scroll" style="margin-top:10px"><table><thead><tr><th data-gs="ticker">Ticker</th><th data-gs="avg">Średnia</th><th data-gs="peak">Szczyt</th><th data-gs="px">Teraz</th><th data-gs="top">Zysk na szczycie</th><th data-gs="now">Zysk teraz</th><th data-gs="gave">Oddane</th><th data-gs="level">Poziom alertu</th><th data-gs="s50">Stop 50% zysku</th><th data-gs="trail">Odstęp od szczytu</th></tr></thead><tbody id="guard"></tbody></table></div>
-<p class="mut">Ceny w USD. Pokazuję spółki, które osiągnęły co najmniej +10% od Twojej średniej. Szczyt pochodzi z dziennych maksimów (Twelve Data) od dnia po zakupie; możesz go poprawić. To alert, nie zlecenie sprzedaży.</p></section>
+<div class="scroll" style="margin-top:10px"><table><thead><tr><th data-gs="ticker">Ticker</th><th data-gs="avg">Średnia</th><th data-gs="sl">SL −10% od zakupu</th><th data-gs="peak">Szczyt</th><th data-gs="px">Teraz</th><th data-gs="top">Zysk na szczycie</th><th data-gs="now">Zysk teraz</th><th data-gs="gave">Oddane</th><th data-gs="level">Poziom alertu</th><th data-gs="s50">Stop 50% zysku</th><th data-gs="trail">Odstęp od szczytu</th></tr></thead><tbody id="guard"></tbody></table></div>
+<p class="mut">Ceny w USD. Kolumny dotyczące zysku wypełniają się, gdy spółka osiągnęła co najmniej +10% od Twojej średniej. Szczyt pochodzi z dziennych maksimów (Twelve Data) od dnia po zakupie; możesz go poprawić. To alert, nie zlecenie sprzedaży.</p></section>
 
 <section data-tab="wykres" hidden><h2>Wykres w czasie</h2>
 <div id="hrange" class="mut"></div><svg id="hist" viewBox="0 0 600 260" preserveAspectRatio="none" role="img" aria-label="Wartość i kapitał w czasie"></svg><div id="hdates" class="row mut"></div>
@@ -371,16 +371,24 @@ function guard(P){
   S.peak??={};const thr=S.gthr||40,hit=[];
   if(document.activeElement!==$('gthr'))$('gthr').value=thr;
   const rows=P.filter(x=>x.qty>0&&x.cur==='USD').map(x=>{
-    const t=x.ticker,k=t+' USD',px=S.px[k],avg=x.cost/x.qty;
+    const t=x.ticker,k=t+' USD',px=S.px[k]>0?S.px[k]:null,avg=x.cost/x.qty,sl=avg*0.9;
     let p=S.peak[t];if(!p||p.since!==x.since)p=S.peak[t]={since:x.since,v:0,at:0};
     if(px>p.v&&S.pxd?.[k]>x.since)p.v=px;
-    if(!(px>0)||!(p.v>=avg*1.1))return null;
-    const gave=(p.v-px)/(p.v-avg)*100,level=avg+(p.v-avg)*(1-thr/100),bad=gave>=thr;
-    if(bad)hit.push(`${t}: oddane ${fmt(Math.min(gave,100))}%${px<=avg?' (cały zysk)':''}`);
-    return {ticker:t,avg,peak:p.v,px,top:(p.v/avg-1)*100,now:(px/avg-1)*100,gave,level,s50:(avg+p.v)/2,trail:(p.v-avg)/2/p.v*100,html:`<tr class="${bad?'warn':''}"><td>${t}</td><td>${fmt(avg,4)}</td><td><input type="number" step="any" min="0" data-pk="${t}" value="${p.v}" style="width:90px"></td><td>${fmt(px)}</td><td>${fmt((p.v/avg-1)*100)}%</td><td>${fmt((px/avg-1)*100)}%</td><td>${fmt(gave)}%</td><td>${fmt(level)}</td><td>${fmt((avg+p.v)/2)}${px<=(avg+p.v)/2?' <span class="Sprzedaż">(kurs już niżej)</span>':''}</td><td>${fmt((p.v-avg)/2/p.v*100)}%</td></tr>`};
-  }).filter(Boolean).sort((a,b)=>(gs.key==='ticker'?a.ticker.localeCompare(b.ticker):a[gs.key]-b[gs.key])*gs.dir);
+    const win=px!==null&&p.v>=avg*1.1,r={ticker:t,avg,sl,px,peak:p.v||null,top:null,now:px===null?null:(px/avg-1)*100,gave:null,level:null,s50:null,trail:null};
+    if(win){
+      r.top=(p.v/avg-1)*100;r.gave=(p.v-px)/(p.v-avg)*100;r.level=avg+(p.v-avg)*(1-thr/100);r.s50=(avg+p.v)/2;r.trail=(p.v-avg)/2/p.v*100;
+      if(r.gave>=thr)hit.push(`${t}: oddane ${fmt(Math.min(r.gave,100))}%${px<=avg?' (cały zysk)':''}`);
+    }
+    const f=(v,d,u='')=>v===null?'–':fmt(v,d)+u,low=v=>px!==null&&v!==null&&px<=v?' <span class="Sprzedaż">(kurs już niżej)</span>':'';
+    r.html=`<tr class="${r.gave>=thr?'warn':''}"><td>${t}</td><td>${f(avg,4)}</td><td>${f(sl)}${low(sl)}</td><td><input type="number" step="any" min="0" data-pk="${t}" value="${p.v||''}" style="width:90px"></td><td>${f(px)}</td><td>${f(r.top,2,'%')}</td><td>${f(r.now,2,'%')}</td><td>${f(r.gave,2,'%')}</td><td>${f(r.level)}</td><td>${f(r.s50)}${low(r.s50)}</td><td>${f(r.trail,2,'%')}</td></tr>`;
+    return r;
+  }).sort((a,b)=>{
+    const u=a[gs.key],v=b[gs.key];
+    if(gs.key==='ticker')return u.localeCompare(v)*gs.dir;
+    return u===null||v===null?(u===null)-(v===null):(u-v)*gs.dir;
+  });
   document.querySelectorAll('[data-gs]').forEach(h=>{h.tabIndex=0;h.dataset.mark=h.dataset.gs===gs.key?(gs.dir>0?' ▲':' ▼'):' ↕'});
-  $('guard').innerHTML=rows.map(r=>r.html).join('')||'<tr><td colspan="10" class="mut">Żadna pozycja nie miała jeszcze +10%.</td></tr>';
+  $('guard').innerHTML=rows.map(r=>r.html).join('')||'<tr><td colspan="11" class="mut">Brak otwartych pozycji.</td></tr>';
   $('galert').hidden=!hit.length;$('galert').textContent='Ochrona zysku: '+hit.join(', ');
 }
 async function peaks(){
