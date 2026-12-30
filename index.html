@@ -48,6 +48,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 th[data-gs]{cursor:pointer}th[data-gs]::after{content:attr(data-mark)}
 #guard td:first-child,th[data-gs="ticker"]{position:sticky;left:0;background:var(--panel)}#guard tr.warn td:first-child{background:#4a1f2a}
 #pos input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
+#peakalert p{background:#14493a;border:1px solid var(--buy);border-radius:8px;padding:10px;margin:0 0 10px}
 #msg{min-height:1.4em;color:var(--acc);margin:8px 0 0}
 .fx input,#pos input{width:90px}
 </style>
@@ -63,6 +64,7 @@ th[data-gs]{cursor:pointer}th[data-gs]::after{content:attr(data-mark)}
 <p id="alert" role="alert" hidden></p>
 <p id="rsialert" role="alert" hidden></p>
 <p id="galert" role="alert" hidden></p>
+<div id="peakalert" role="alert"></div>
 <div class="mut">Wartość rynkowa portfela</div><div id="total"></div><div class="mut" id="sub"></div>
 <div class="row fx" style="justify-content:flex-start;margin-top:8px">
 <label>Kurs USD → PLN<input id="usd" type="number" min="0.0001" step="any"></label><label>Kurs GBP → PLN<input id="gbp" type="number" min="0.0001" step="any"></label><label>Gotówka w GBP<input id="cash" type="number" min="0" step="any"></label></div>
@@ -127,7 +129,7 @@ th[data-gs]{cursor:pointer}th[data-gs]::after{content:attr(data-mark)}
 <section data-tab="ustawienia" hidden><h2>Ustawienia i informacje</h2>
 <div class="row" style="justify-content:flex-start"><label>Klucz API Finnhub<input id="apikey" type="password" autocomplete="off"></label><label>Klucz API Twelve Data (RSI)<input id="rsikey" type="password" autocomplete="off"></label></div>
 <p class="mut" id="nbp" role="status"></p>
-<p class="mut">Kursy walut pobierane są z NBP (tabela A). Wartość i udziały liczone są wg cen obecnych wpisanych w tabeli. Koszt to GBP × kurs z dnia zakupu; „szac.” oznacza brak tych danych i przeliczenie po obecnym kursie.</p></section>
+<p class="mut">Bieżące kursy walut pochodzą z Twelve Data (zapasowo NBP), a kursy transakcji z NBP (tabela A). Wartość i udziały liczone są wg cen obecnych wpisanych w tabeli. Koszt to GBP × kurs z dnia zakupu; „szac.” oznacza brak tych danych i przeliczenie po obecnym kursie.</p></section>
 
 <section data-tab="majatek" hidden><h2>Stan posiadania</h2>
 <div class="mut">Razem</div><div id="wtotal" style="font-size:2rem;font-weight:700;color:var(--acc)"></div>
@@ -391,12 +393,14 @@ function guard(P){
   });
   document.querySelectorAll('[data-gs]').forEach(h=>{h.tabIndex=0;h.dataset.mark=h.dataset.gs===gs.key?(gs.dir>0?' ▲':' ▼'):' ↕'});
   $('guard').innerHTML=rows.map(r=>r.html).join('')||'<tr><td colspan="11" class="mut">Brak otwartych pozycji.</td></tr>';
+  const fresh=rows.filter(r=>{const a=S.ack?.[r.ticker];return r.top!==null&&!(a&&a.since===S.peak[r.ticker].since&&a.v>=r.peak)});
+  $('peakalert').innerHTML=fresh.map(r=>`<p><b>${r.ticker}: nowy szczyt $${fmt(r.peak)}</b><br>Ustaw stop na <b>$${fmt(r.s50)}</b> (50% zysku)${r.px<=r.s50?'. Uwaga: kurs jest już niżej':''}. <button type="button" data-ack="${r.ticker}">Zamknij</button></p>`).join('');
   $('galert').hidden=!hit.length;$('galert').textContent='Ochrona zysku: '+hit.join(', ');
 }
 async function peaks(){
   const key=$('rsikey').value.trim();if(!key)return;
   const list=(positions(S.tx)||[]).filter(x=>x.cur==='USD'&&x.qty>0&&x.since<today()&&!S.peak?.[x.ticker]?.manual&&!(Date.now()-S.peak?.[x.ticker]?.at<432e5));
-  for(const x of list.slice(0,4)){
+  for(const x of list.slice(0,2)){
     try{
       const j=await (await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(x.ticker)}&interval=1day&start_date=${x.since}&outputsize=500&apikey=${encodeURIComponent(key)}`)).json();
       if(!j.values)throw 0;
@@ -529,6 +533,10 @@ $('pos').onchange=e=>{
 };
 $('sold').onchange=$('pos').onchange;
 $('wy').onchange=weeks;
+$('peakalert').onclick=e=>{
+  const t=e.target.dataset.ack;if(!t)return;
+  (S.ack??={})[t]={since:S.peak[t].since,v:S.peak[t].v};persist();render();
+};
 document.querySelectorAll('[data-gs]').forEach(h=>{
   h.onclick=()=>{const key=h.dataset.gs;gs={key,dir:gs.key===key?-gs.dir:key==='ticker'?1:-1};render()};
   h.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();h.click()}};
@@ -657,9 +665,9 @@ async function nbp(code,date){
 async function current(){
   try{
     const [u,e]=await Promise.all([nbp('USD',today()),nbp('GBP',today())]);
-    S.usd=u.mid;S.gbp=e.mid;for(const c of ['usd','gbp','eur'])try{const r=await fetch(`https://api.nbp.pl/api/exchangerates/rates/A/${c}/last/2/?format=json`);S[c+'Prev']=(await r.json()).rates[0].mid}catch{}try{S.eur=(await nbp('EUR',today())).mid}catch{}$('usd').value=u.mid;$('gbp').value=e.mid;
+    const fresh=Date.now()-S.liveAt<36e5;if(!fresh){S.usd=u.mid;S.gbp=e.mid}for(const c of ['usd','gbp','eur'])try{const r=await fetch(`https://api.nbp.pl/api/exchangerates/rates/A/${c}/last/3/?format=json`);S[c+'Prev']=(await r.json()).rates.filter(x=>x.effectiveDate<today()).at(-1).mid}catch{}try{const eur=(await nbp('EUR',today())).mid;if(!fresh)S.eur=eur}catch{}$('usd').value=S.usd;$('gbp').value=S.gbp;
     if(S.hist[today()])snap();persist();render();
-    $('nbp').textContent=`Kursy NBP z ${u.effectiveDate}.`;
+    if(!fresh)$('nbp').textContent=`Kursy NBP z ${u.effectiveDate}.`;
   }catch{$('nbp').textContent='Nie udało się pobrać kursów NBP. Możesz wpisać je ręcznie.'}
 }
 async function formRate(){
@@ -710,19 +718,32 @@ async function refreshRSI(){
   const list=(positions(S.tx)||[]).filter(x=>x.cur==='USD'&&x.qty>0).map(x=>x.ticker)
     .filter(t=>!(Date.now()-S.rsi[t]?.at<9e5)).sort((a,b)=>(S.rsi[a]?.at||0)-(S.rsi[b]?.at||0));
   let failed=0,reason='';
-  for(const t of list.slice(0,4)){
+  for(const t of list.slice(0,3)){
     try{
       const j=await (await fetch(`https://api.twelvedata.com/rsi?symbol=${encodeURIComponent(t)}&interval=1day&time_period=14&outputsize=1&apikey=${encodeURIComponent(key)}`)).json();
       const v=parseFloat(j.values?.[0]?.rsi);if(!Number.isFinite(v))throw new Error(j.message||'brak danych');
       S.rsi[t]={v,at:Date.now()};
-    }catch(e){failed++;reason=String(e.message).split(key).join('***').slice(0,200);if(/api ?key|credits/i.test(reason)){failed=Math.min(4,list.length);break}}
+    }catch(e){failed++;reason=String(e.message).split(key).join('***').slice(0,200);if(/api ?key|credits/i.test(reason)){failed=Math.min(3,list.length);break}}
   }
   persist();render();
   $('rsimsg').textContent='';
-  if(failed||list.length>4)$('rsimsg').textContent=(`RSI: nie pobrano dla ${failed+Math.max(0,list.length-4)} spółek. Spróbuj za minutę.`+(reason?` Twelve Data: ${reason}`:''));
+  if(failed||list.length>3)$('rsimsg').textContent=(`RSI: nie pobrano dla ${failed+Math.max(0,list.length-3)} spółek. Spróbuj za minutę.`+(reason?` Twelve Data: ${reason}`:''));
   rsiBusy=false;
 }
-const twelve=async()=>{await peaks();await refreshRSI()};
+async function liveFX(){
+  const key=$('rsikey').value.trim();if(!key)return;
+  try{
+    const j=await (await fetch(`https://api.twelvedata.com/price?symbol=USD/PLN,GBP/PLN,EUR/PLN&apikey=${encodeURIComponent(key)}`)).json();
+    const v=['USD','GBP','EUR'].map(c=>+j[c+'/PLN']?.price);
+    if(!v.every(x=>x>0))throw 0;
+    [S.usd,S.gbp,S.eur]=v.map(x=>Math.round(x*1e4)/1e4);S.liveAt=Date.now();
+    $('usd').value=S.usd;$('gbp').value=S.gbp;
+    if(S.hist[today()])snap();persist();render();
+    if(Object.keys(S.w||{}).length)saveNet();
+    $('nbp').textContent=`Kursy live (Twelve Data), ${new Date().toLocaleTimeString('pl-PL')}.`;
+  }catch{$('nbp').textContent='Nie udało się pobrać kursów live, używam NBP lub ostatnich zapisanych. Spróbuj za minutę.'}
+}
+const twelve=async()=>{await liveFX();await peaks();await refreshRSI()};
 $('refresh').addEventListener('click',twelve);
 twelve();
 </script>
