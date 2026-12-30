@@ -47,6 +47,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:not([aria-sort])::after{content:' ↕
 #guard tr.warn{background:#4a1f2a}
 th[data-gs]{cursor:pointer}th[data-gs]::after{content:attr(data-mark)}
 #guard td:first-child,th[data-gs="ticker"]{position:sticky;left:0;background:var(--panel)}#guard tr.warn td:first-child{background:#4a1f2a}
+#pos input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
 #msg{min-height:1.4em;color:var(--acc);margin:8px 0 0}
 .fx input,#pos input{width:90px}
 </style>
@@ -71,7 +72,7 @@ th[data-gs]{cursor:pointer}th[data-gs]::after{content:attr(data-mark)}
 <p class="mut" id="rsimsg" role="status"></p>
 <div id="chart"><div id="pie" role="img" aria-label="Udział pozycji"></div><div id="legend"></div></div>
 <p class="mut">Nagłówki ze znakiem ↕ sortują tabelę.</p>
-<div class="scroll"><table><thead><tr><th data-sort="ticker">Ticker</th><th class="nm" data-sort="nm">Nazwa</th><th>Ilość</th><th>Śr. cena</th><th>Śr. koszt w PLN</th><th>Cena obecna</th><th data-sort="val">Wartość obecna</th><th data-sort="gain">Zysk/strata</th><th data-sort="pct">Zysk %</th><th data-sort="days">Dni sesyjne</th><th data-sort="perDay">Zysk/strata na dzień</th><th data-sort="pctDay">Zysk % na dzień</th><th data-sort="pcost">Kapitał</th><th data-sort="share">Udział</th><th>Zrealizowany wynik</th><th data-sort="rsi">RSI (14)</th></tr></thead><tbody id="pos"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th data-sort="ticker">Ticker</th><th>Zlecenia</th><th class="nm" data-sort="nm">Nazwa</th><th>Ilość</th><th>Śr. cena</th><th>Śr. koszt w PLN</th><th>Cena obecna</th><th data-sort="val">Wartość obecna</th><th data-sort="gain">Zysk/strata</th><th data-sort="pct">Zysk %</th><th data-sort="days">Dni sesyjne</th><th data-sort="perDay">Zysk/strata na dzień</th><th data-sort="pctDay">Zysk % na dzień</th><th data-sort="pcost">Kapitał</th><th data-sort="share">Udział</th><th>Zrealizowany wynik</th><th data-sort="rsi">RSI (14)</th></tr></thead><tbody id="pos"></tbody></table></div>
 </section>
 
 <section data-tab="ochrona" id="gsec" hidden><h2>Ochrona zysku</h2>
@@ -282,7 +283,7 @@ function render(){
   guard(P);
   $('pos').innerHTML=rows.filter(x=>x.qty>0).map(x=>{
     const k=x.ticker+' '+x.cur,px=S.px[k],{val,gain,days,pct}=x;
-    return `<tr class="${pct!==null&&pct<=-10?'warn':''}"><td>${pct!==null&&pct<=-10?'⚠ ':''}${x.ticker} <span class="mut">${x.cur}</span></td><td class="nm"><input data-n="${x.ticker}" value="${esc(nameOf(x.ticker,x.cur))}" maxlength="60" placeholder="dopisz nazwę" aria-label="Nazwa spółki ${x.ticker}"></td><td>${fmt(x.qty,6)}</td><td>${x.qty?fmt(x.cost/x.qty,4):'–'}</td><td>${x.qty?fmt(x.pcost/x.qty)+' PLN'+(x.est?' <span class="mut">(szac.)</span>':''):'–'}</td><td>${x.qty?`<input type="number" min="0" step="any" data-k="${k}" value="${px??''}" placeholder="wpisz" aria-label="Cena obecna ${k}">`:'–'}</td><td>${val===null?'–':fmt(val)+' PLN'}</td><td>${money(gain,'PLN')}</td><td>${money(pct,'%')}</td><td>${days??'–'}</td><td>${money(gain===null?null:gain/Math.max(1,days),'PLN')}</td><td>${x.pctDay===null?'–':`<span class="${x.pctDay<0?'Sprzedaż':'Kupno'}">${fmt(x.pctDay,3)} %</span>`}</td><td>${fmt(x.pcost)} PLN${x.est?' <span class="mut">(szac.)</span>':''}</td><td>${fmt(x.share)}%</td><td class="${x.preal<0?'Sprzedaż':'Kupno'}">${fmt(x.preal)} PLN</td><td>${x.rsi===null?'–':`<span class="${x.rsi>=70?'Sprzedaż':x.rsi<=30?'Kupno':''}">${fmt(x.rsi)}${x.rsi>=70?' wykupiona':x.rsi<=30?' wyprzedana':''}</span>`}</td></tr>`}).join('')||'<tr><td colspan="16" class="mut">Brak otwartych pozycji. Kupno dodasz w zakładce „Dodaj transakcję”.</td></tr>';
+    return `<tr class="${pct!==null&&pct<=-10?'warn':''}"><td>${pct!==null&&pct<=-10?'⚠ ':''}${x.ticker} <span class="mut">${x.cur}</span></td><td>${['sl','tp'].map(o=>`<label style="display:inline-flex;gap:4px;margin-right:8px"><input type="checkbox" data-o="${o}" data-key="${x.ticker}|${x.since}" ${S.ord?.[x.ticker+'|'+x.since]?.[o]?'checked':''}>${o.toUpperCase()}</label>`).join('')}</td><td class="nm"><input data-n="${x.ticker}" value="${esc(nameOf(x.ticker,x.cur))}" maxlength="60" placeholder="dopisz nazwę" aria-label="Nazwa spółki ${x.ticker}"></td><td>${fmt(x.qty,6)}</td><td>${x.qty?fmt(x.cost/x.qty,4):'–'}</td><td>${x.qty?fmt(x.pcost/x.qty)+' PLN'+(x.est?' <span class="mut">(szac.)</span>':''):'–'}</td><td>${x.qty?`<input type="number" min="0" step="any" data-k="${k}" value="${px??''}" placeholder="wpisz" aria-label="Cena obecna ${k}">`:'–'}</td><td>${val===null?'–':fmt(val)+' PLN'}</td><td>${money(gain,'PLN')}</td><td>${money(pct,'%')}</td><td>${days??'–'}</td><td>${money(gain===null?null:gain/Math.max(1,days),'PLN')}</td><td>${x.pctDay===null?'–':`<span class="${x.pctDay<0?'Sprzedaż':'Kupno'}">${fmt(x.pctDay,3)} %</span>`}</td><td>${fmt(x.pcost)} PLN${x.est?' <span class="mut">(szac.)</span>':''}</td><td>${fmt(x.share)}%</td><td class="${x.preal<0?'Sprzedaż':'Kupno'}">${fmt(x.preal)} PLN</td><td>${x.rsi===null?'–':`<span class="${x.rsi>=70?'Sprzedaż':x.rsi<=30?'Kupno':''}">${fmt(x.rsi)}${x.rsi>=70?' wykupiona':x.rsi<=30?' wyprzedana':''}</span>`}</td></tr>`}).join('')||'<tr><td colspan="17" class="mut">Brak otwartych pozycji. Kupno dodasz w zakładce „Dodaj transakcję”.</td></tr>';
   $('tx').innerHTML=[...S.tx].sort((a,b)=>b.date.localeCompare(a.date)).map(t=>`<tr><td>${t.date}</td><td class="${t.type}">${t.type}</td><td>${t.ticker}</td><td class="nm">${esc(nameOf(t.ticker,t.cur))}</td><td>${fmt(t.qty,6)}</td><td>${fmt(t.price,4)} ${t.cur}</td><td>${fmt(t.fee)}</td><td>${t.gbp?fmt(t.gbp):'–'}</td><td>${t.fx?fmt(t.fx,4):'–'}</td><td>${t.gbp&&t.fx?fmt(t.gbp*t.fx):'uzupełnij'}</td><td><button data-e="${t.id}">Edytuj</button> <button data-d="${t.id}">${armed===t.id?'Na pewno usuń':'Usuń'}</button></td></tr>`).join('')||'<tr><td colspan="11" class="mut">Nie ma jeszcze transakcji.</td></tr>';
   chart();
   closed();
@@ -496,6 +497,8 @@ $('tx').onclick=e=>{
   }
 };
 $('pos').onchange=e=>{
+  const {o,key}=e.target.dataset;
+  if(o){((S.ord??={})[key]??={})[o]=e.target.checked;persist();return}
   const {n}=e.target.dataset;
   if(n){
     const name=e.target.value.trim();
@@ -601,7 +604,7 @@ $('exp').onclick=async()=>{
 let pending=null;
 $('imp').onclick=()=>{
   if(pending){
-    if(commit(pending.tx,'Zaimportowano kopię.')){S.w=pending.w;S.net=pending.net;S.flow=pending.flow;S.netx=pending.netx;S.nmin=pending.nmin;S.usd=pending.usd;S.gbp=pending.gbp||S.gbp;S.cash=pending.cash;S.eur=pending.eur;S.px=pending.px;S.hist=pending.hist;S.names=pending.names;S.pxd=pending.pxd;locked=false;persist();$('usd').value=S.usd;$('gbp').value=S.gbp;$('cash').value=S.cash;render();reset()}
+    if(commit(pending.tx,'Zaimportowano kopię.')){S.w=pending.w;S.net=pending.net;S.ord=pending.ord;S.flow=pending.flow;S.netx=pending.netx;S.nmin=pending.nmin;S.usd=pending.usd;S.gbp=pending.gbp||S.gbp;S.cash=pending.cash;S.eur=pending.eur;S.px=pending.px;S.hist=pending.hist;S.names=pending.names;S.pxd=pending.pxd;locked=false;persist();$('usd').value=S.usd;$('gbp').value=S.gbp;$('cash').value=S.cash;render();reset()}
     pending=null;$('imp').textContent='Importuj';return;
   }
   $('file').click();
@@ -611,7 +614,7 @@ $('file').onchange=async e=>{
   try{
     const o=JSON.parse(await f.text());
     if(!Array.isArray(o.tx)||!o.tx.every(valid)||!o.tx.every(t=>/^[a-z0-9]+$/.test(t.id))||!(o.usd>0)||!(o.eur>0)||!positions(o.tx))throw 0;
-    pending={flow:Array.isArray(o.flow)?o.flow.filter(validFlow):[],netx:Object.fromEntries(Object.entries(o.netx||{}).filter(([d,v])=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(v?.c)&&Number.isFinite(v?.d))),nmin:Number.isFinite(o.nmin)?o.nmin:undefined,net:Object.fromEntries(Object.entries(o.net||{}).filter(([d,v])=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(v))),w:Object.fromEntries(Object.entries(o.w||{}).filter(([,v])=>typeof v==='string')),gbp:+o.gbp||0,cash:+o.cash||0,pxd:cleanNames(o.pxd),names:cleanNames(o.names),hist:cleanHist(o.hist),tx:o.tx,usd:+o.usd,eur:+o.eur,px:Object.fromEntries(Object.entries(o.px||{}).filter(([,v])=>Number.isFinite(v)&&v>=0))};
+    pending={ord:o.ord&&typeof o.ord==='object'?o.ord:{},flow:Array.isArray(o.flow)?o.flow.filter(validFlow):[],netx:Object.fromEntries(Object.entries(o.netx||{}).filter(([d,v])=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(v?.c)&&Number.isFinite(v?.d))),nmin:Number.isFinite(o.nmin)?o.nmin:undefined,net:Object.fromEntries(Object.entries(o.net||{}).filter(([d,v])=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(v))),w:Object.fromEntries(Object.entries(o.w||{}).filter(([,v])=>typeof v==='string')),gbp:+o.gbp||0,cash:+o.cash||0,pxd:cleanNames(o.pxd),names:cleanNames(o.names),hist:cleanHist(o.hist),tx:o.tx,usd:+o.usd,eur:+o.eur,px:Object.fromEntries(Object.entries(o.px||{}).filter(([,v])=>Number.isFinite(v)&&v>=0))};
     $('imp').textContent='Zastąp dane';
     say(`Plik ma ${o.tx.length} transakcji. Kliknij „Zastąp dane”, aby nadpisać obecne.`);
   }catch{say('To nie jest poprawna kopia portfela.')}
