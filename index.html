@@ -137,9 +137,9 @@ th[data-gs]{cursor:pointer}th[data-gs]::after{content:attr(data-mark)}
 <section data-tab="majatek" hidden><h2>Stan posiadania</h2>
 <div class="mut">Razem</div><div id="wtotal" style="font-size:2rem;font-weight:700;color:var(--acc)"></div>
 <h2 style="margin-top:20px">Gotówka</h2>
-<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka USD<input data-w="usd" type="number" step="any" style="width:150px"></label></div>
-<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka GBP<input data-w="gbp" type="number" step="any" style="width:150px"></label></div>
-<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka EUR<input data-w="eur" type="number" step="any" style="width:150px"></label></div>
+<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka USD<input data-w="usd" type="number" step="any" style="width:150px"></label><span id="fx-usd" style="align-self:end;padding-bottom:9px"></span></div>
+<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka GBP<input data-w="gbp" type="number" step="any" style="width:150px"></label><span id="fx-gbp" style="align-self:end;padding-bottom:9px"></span></div>
+<div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka EUR<input data-w="eur" type="number" step="any" style="width:150px"></label><span id="fx-eur" style="align-self:end;padding-bottom:9px"></span></div>
 <div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka PLN<input data-w="pln" type="number" step="any" style="width:150px"></label></div>
 <p>Gotówka razem: <b id="wcash"></b></p>
 <h2>Konta</h2>
@@ -350,7 +350,11 @@ function wealth(portfolio){
   const cash=['usd','gbp','eur','pln'].reduce((a,k)=>a+n(k)*R[k.toUpperCase()],0);
   const bank=['rev','bar','san'].reduce((a,k)=>a+n(k)*R[w[k+'c']||'GBP'],0)+portfolio;
   const fx=['usd','gbp','eur'].reduce((a,k)=>a+(S[k+'Prev']?n(k)*(S[k]-S[k+'Prev']):0),0),base=cash-fx;
-  $('wcash').innerHTML=fmt(cash)+' PLN'+(S.usdPrev&&base>0?` <small class="${fx<0?'Sprzedaż':'Kupno'}">(${fx>0?'+':''}${fmt(fx)} PLN, ${fx>0?'+':''}${fmt(fx/base*100)}%)</small>`:'');$('wdeg').textContent=fmt(portfolio)+' PLN';$('wbank').textContent=fmt(bank)+' PLN';
+  $('wcash').innerHTML=fmt(cash)+' PLN'+(S.usdPrev&&base>0?` <small class="${fx<0?'Sprzedaż':'Kupno'}">(${fx>0?'+':''}${fmt(fx)} PLN, ${fx>0?'+':''}${fmt(fx/base*100)}%)</small>`:'');for(const k of ['usd','gbp','eur']){
+    const now=n(k)*S[k],prev=S[k+'Prev'],d=prev?n(k)*(S[k]-prev):null;
+    $('fx-'+k).innerHTML=n(k)?`${fmt(now)} PLN`+(d===null?'':` <span class="${d<0?'Sprzedaż':'Kupno'}">(${d>0?'+':''}${fmt(d)} PLN)</span>`):'';
+  }
+  $('wdeg').textContent=fmt(portfolio)+' PLN';$('wbank').textContent=fmt(bank)+' PLN';
   netTotal=cash+bank;netCash=cash;netDeg=portfolio;
   const prev=Object.entries(S.net||{}).filter(([d])=>d<today()).sort().at(-1),dv=prev?netTotal-prev[1]:0;
   $('wtotal').innerHTML=fmt(netTotal)+' PLN'+(prev&&prev[1]>0?` <small class="${dv<0?'Sprzedaż':'Kupno'}">(${dv>0?'+':''}${fmt(dv)} PLN, ${dv>0?'+':''}${fmt(dv/prev[1]*100)}%) od ${prev[0]}</small>`:'');
