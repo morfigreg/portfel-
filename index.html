@@ -150,7 +150,8 @@ th[data-gs]{cursor:pointer}th[data-gs]::after{content:attr(data-mark)}
 <p><span style="color:var(--acc)">● Razem</span> &nbsp; <span style="color:var(--buy)">● Gotówka</span> &nbsp; <span style="color:#6ea8ff">● DEGIRO</span></p>
 <p class="mut" id="nrange"></p>
 <svg id="nchart" viewBox="0 0 600 260" preserveAspectRatio="none" role="img" aria-label="Stan posiadania w czasie" style="width:100%;height:220px;border-bottom:1px solid var(--line)"></svg>
-<div id="ndates" class="row mut"></div></section>
+<div id="ndates" class="row mut"></div>
+<p id="npick" role="status">Stuknij wykres, aby zobaczyć kwoty z danego dnia.</p></section>
 
 <section data-tab="przeplywy" hidden><h2>Wpływy i wydatki</h2>
 <form id="flform">
@@ -318,7 +319,7 @@ function weekly(period=isoWeek){
   });
 }
 let netTotal=0;
-let netCash=0,netDeg=0;
+let netCash=0,netDeg=0,netPts=[];
 function drawNet(){
   const p=Object.entries(S.net||{}).sort().map(([d,v])=>({d,t:Date.parse(d),total:v,c:S.netx?.[d]?.c,deg:S.netx?.[d]?.d}));
   if(document.activeElement!==$('nmin'))$('nmin').value=S.nmin??'';
@@ -333,6 +334,7 @@ function drawNet(){
     const path=(d,w)=>`<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
     return path(q.map((x,i)=>`${i?'L':'M'}${X(x.t)},${Y(x[k])}`).join(''),2)+q.map(x=>path(`M${X(x.t)},${Y(x[k])}h0`,8)).join('');
   }).join('');
+  netPts=p.map(x=>({...x,x:X(x.t)}));
   const hidden=vals.some(v=>v<lo);
   $('nrange').textContent=`Skala: od ${fmt(lo)} do ${fmt(hi)} PLN.`+(tooHigh?` Wpisane ${fmt(S.nmin)} to więcej niż najwyższa wartość, więc skala zaczyna się od 0.`:hidden?' Wartości poniżej skali nie są widoczne.':'');
   $('ndates').innerHTML=`<span>${p[0].d}</span><span>${p.at(-1).d}</span>`;
@@ -463,12 +465,17 @@ function chart(){
   $('hrange').textContent=`Skala: od 0 do ${fmt(max)} PLN`;
   $('hdates').innerHTML=`<span>${new Date(t0).toISOString().slice(0,10)}</span><span>${new Date(t1).toISOString().slice(0,10)}</span>`;
 }
+function showTab(){
+  const a=document.querySelector('.tabs a[aria-current]'),nav=a?.parentNode;
+  if(a)nav.scrollLeft+=a.getBoundingClientRect().left-nav.getBoundingClientRect().left-(nav.clientWidth-a.offsetWidth)/2;
+}
+addEventListener('load',showTab);addEventListener('hashchange',()=>showTab());
 function route(){
   const tabs=['portfel','dodaj','wykres','transakcje','zakonczone','tygodnie','ustawienia','majatek','przeplywy','ochrona'],h=location.hash.slice(1),cur=tabs.includes(h)?h:'portfel';
   document.querySelectorAll('[data-tab]').forEach(s=>s.hidden=s.dataset.tab!==cur);
   document.querySelectorAll('.tabs a').forEach(a=>a.hash==='#'+cur?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 }
-addEventListener('hashchange',route);route();
+addEventListener('hashchange',route);route();setTimeout(showTab);
 function reset(){edit=null;F.reset();F.date.value=today();$('ftitle').textContent='Dodaj transakcję';$('save').textContent='Dodaj';$('cancel').hidden=true}
 function commit(list,ok){
   if(!positions(list)){say('Nie zapisano: sprzedaż byłaby większa niż liczba posiadanych akcji na ten dzień.');return false}
@@ -592,6 +599,14 @@ $('paste').oninput=e=>{
 };
 document.querySelector('[data-tab="majatek"]').onchange=e=>{const k=e.target.dataset.w;if(!k)return;(S.w??={})[k]=e.target.value;persist();setTimeout(()=>{render();saveNet()})};
 $('nmin').oninput=e=>{e.stopPropagation();const v=e.target.value;if(v==='')delete S.nmin;else S.nmin=+v;persist();drawNet()};
+$('nchart').onclick=e=>{
+  if(!netPts.length)return;
+  const r=$('nchart').getBoundingClientRect(),at=(e.clientX-r.left)/r.width*600;
+  const q=netPts.reduce((a,b)=>Math.abs(b.x-at)<Math.abs(a.x-at)?b:a),v=n=>Number.isFinite(n)?fmt(n)+' PLN':'brak zapisu';
+  $('npick').innerHTML=`<b>${q.d}</b><br>Razem: ${v(q.total)}<br>Gotówka: ${v(q.c)}<br>DEGIRO: ${v(q.deg)}`;
+  $('nmark')?.remove();
+  $('nchart').insertAdjacentHTML('beforeend',`<path id="nmark" d="M${q.x},0V260" stroke="var(--mut)" stroke-width="1" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>`);
+};
 $('nsave').onclick=()=>{saveNet();say('Zapisano dzisiejszy stan posiadania.')};
 document.querySelector('[data-tab="tygodnie"]').onclick=e=>{const b=e.target.closest('[data-info]');if(b)$('pick').textContent=b.dataset.info};
 $('wsave').onclick=()=>{
