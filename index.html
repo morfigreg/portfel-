@@ -55,6 +55,7 @@ th[data-gs]{cursor:pointer}th[data-gs]::after{content:attr(data-mark)}
 .row:has([id^=fx-]){flex-wrap:nowrap}
 [id^=fx-]{font-size:13px;white-space:nowrap}
 #wtotal small,#wcash small{display:block;font-size:13px;white-space:nowrap}
+#athalert{background:#4a3a12;border:1px solid var(--acc);border-radius:8px;padding:10px;margin-top:0}
 #msg{min-height:1.4em;color:var(--acc);margin:8px 0 0}
 .fx input,#pos input{width:90px}
 </style>
@@ -70,6 +71,7 @@ th[data-gs]{cursor:pointer}th[data-gs]::after{content:attr(data-mark)}
 <p id="alert" role="alert" hidden></p>
 <p id="rsialert" role="alert" hidden></p>
 <p id="galert" role="alert" hidden></p>
+<p id="athalert" role="alert" hidden><span id="athtext"></span> <button type="button" id="athclose">Zamknij</button></p>
 <div id="peakalert" role="alert"></div>
 <div class="mut">Wartość rynkowa portfela</div><div id="total"></div><div class="mut" id="sub"></div>
 <div class="row fx" style="justify-content:flex-start;margin-top:8px">
@@ -139,6 +141,7 @@ th[data-gs]{cursor:pointer}th[data-gs]::after{content:attr(data-mark)}
 
 <section data-tab="majatek" hidden><h2>Stan posiadania</h2>
 <div class="mut">Razem</div><div id="wtotal" style="font-size:2rem;font-weight:700;color:var(--acc)"></div>
+<p>Rekord (ATH): <b id="athval">–</b> <button type="button" id="athreset">Licz od dziś</button></p>
 <h2 style="margin-top:20px">Gotówka</h2>
 <div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka USD<input data-w="usd" type="number" step="any" style="width:104px"></label><span id="fx-usd" style="align-self:end;padding-bottom:9px"></span></div>
 <div class="row fx" style="justify-content:flex-start;margin-bottom:8px"><label>Gotówka GBP<input data-w="gbp" type="number" step="any" style="width:104px"></label><span id="fx-gbp" style="align-self:end;padding-bottom:9px"></span></div>
@@ -328,7 +331,14 @@ function weekly(period=isoWeek){
 }
 let netTotal=0;
 let netCash=0,netDeg=0,netPts=[];
+function showATH(){
+  if(!S.ath){const e=Object.entries(S.net||{}).sort((a,b)=>b[1]-a[1])[0];if(e){S.ath={d:e[0],v:e[1]};S.athAck=e[1]}}
+  $('athval').textContent=S.ath?`${fmt(S.ath.v)} PLN (${S.ath.d})`:'–';
+  $('athalert').hidden=!(S.ath&&S.ath.v>S.athAck);
+  if(S.ath)$('athtext').textContent=`🏆 Nowy rekord stanu posiadania: ${fmt(S.ath.v)} PLN.`;
+}
 function drawNet(){
+  showATH();
   const p=Object.entries(S.net||{}).sort().map(([d,v])=>({d,t:Date.parse(d),total:v,c:S.netx?.[d]?.c,deg:S.netx?.[d]?.d}));
   if(document.activeElement!==$('nmin'))$('nmin').value=S.nmin??'';
   if(!p.length){$('nchart').innerHTML='';$('ndates').innerHTML='';$('nrange').textContent='Jeszcze brak zapisów.';return}
@@ -347,7 +357,7 @@ function drawNet(){
   $('nrange').textContent=`Skala: od ${fmt(lo)} do ${fmt(hi)} PLN.`+(tooHigh?` Wpisane ${fmt(S.nmin)} to więcej niż najwyższa wartość, więc skala zaczyna się od 0.`:hidden?' Wartości poniżej skali nie są widoczne.':'');
   $('ndates').innerHTML=`<span>${p[0].d}</span><span>${p.at(-1).d}</span>`;
 }
-function saveNet(){(S.net??={})[today()]=netTotal;(S.netx??={})[today()]={c:netCash,d:netDeg};persist();drawNet()}
+function saveNet(){(S.net??={})[today()]=netTotal;(S.netx??={})[today()]={c:netCash,d:netDeg};if(S.ath&&netTotal>S.ath.v+0.005)S.ath={v:netTotal,d:today()};persist();drawNet()}
 function wealth(portfolio){
   const w=S.w??={},R={PLN:1,USD:S.usd,GBP:S.gbp,EUR:S.eur},n=k=>+w[k]||0;
   const cash=['usd','gbp','eur','pln'].reduce((a,k)=>a+n(k)*R[k.toUpperCase()],0);
@@ -543,6 +553,8 @@ $('pos').onchange=e=>{
 };
 $('sold').onchange=$('pos').onchange;
 $('wy').onchange=weeks;
+$('athclose').onclick=()=>{S.athAck=S.ath.v;persist();showATH()};
+$('athreset').onclick=()=>{S.ath={v:netTotal,d:today()};S.athAck=netTotal;persist();showATH()};
 $('peakalert').onclick=e=>{
   const t=e.target.dataset.ack;if(!t)return;
   (S.ack??={})[t]={since:S.peak[t].since,v:S.peak[t].v};persist();render();
@@ -651,7 +663,7 @@ $('exp').onclick=async()=>{
 let pending=null;
 $('imp').onclick=()=>{
   if(pending){
-    if(commit(pending.tx,'Zaimportowano kopię.')){S.w=pending.w;S.net=pending.net;S.ord=pending.ord;S.flow=pending.flow;S.netx=pending.netx;S.nmin=pending.nmin;S.usd=pending.usd;S.gbp=pending.gbp||S.gbp;S.cash=pending.cash;S.eur=pending.eur;S.px=pending.px;S.hist=pending.hist;S.names=pending.names;S.pxd=pending.pxd;locked=false;persist();$('usd').value=S.usd;$('gbp').value=S.gbp;$('cash').value=S.cash;render();reset()}
+    if(commit(pending.tx,'Zaimportowano kopię.')){S.w=pending.w;S.net=pending.net;S.ath=pending.ath;S.athAck=pending.athAck;S.ord=pending.ord;S.flow=pending.flow;S.netx=pending.netx;S.nmin=pending.nmin;S.usd=pending.usd;S.gbp=pending.gbp||S.gbp;S.cash=pending.cash;S.eur=pending.eur;S.px=pending.px;S.hist=pending.hist;S.names=pending.names;S.pxd=pending.pxd;locked=false;persist();$('usd').value=S.usd;$('gbp').value=S.gbp;$('cash').value=S.cash;render();reset()}
     pending=null;$('imp').textContent='Importuj';return;
   }
   $('file').click();
@@ -661,7 +673,7 @@ $('file').onchange=async e=>{
   try{
     const o=JSON.parse(await f.text());
     if(!Array.isArray(o.tx)||!o.tx.every(valid)||!o.tx.every(t=>/^[a-z0-9]+$/.test(t.id))||!(o.usd>0)||!(o.eur>0)||!positions(o.tx))throw 0;
-    pending={ord:o.ord&&typeof o.ord==='object'?o.ord:{},flow:Array.isArray(o.flow)?o.flow.filter(validFlow):[],netx:Object.fromEntries(Object.entries(o.netx||{}).filter(([d,v])=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(v?.c)&&Number.isFinite(v?.d))),nmin:Number.isFinite(o.nmin)?o.nmin:undefined,net:Object.fromEntries(Object.entries(o.net||{}).filter(([d,v])=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(v))),w:Object.fromEntries(Object.entries(o.w||{}).filter(([,v])=>typeof v==='string')),gbp:+o.gbp||0,cash:+o.cash||0,pxd:cleanNames(o.pxd),names:cleanNames(o.names),hist:cleanHist(o.hist),tx:o.tx,usd:+o.usd,eur:+o.eur,px:Object.fromEntries(Object.entries(o.px||{}).filter(([,v])=>Number.isFinite(v)&&v>=0))};
+    pending={ath:Number.isFinite(o.ath?.v)&&/^\d{4}-\d\d-\d\d$/.test(o.ath.d)?o.ath:undefined,athAck:+o.athAck||0,ord:o.ord&&typeof o.ord==='object'?o.ord:{},flow:Array.isArray(o.flow)?o.flow.filter(validFlow):[],netx:Object.fromEntries(Object.entries(o.netx||{}).filter(([d,v])=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(v?.c)&&Number.isFinite(v?.d))),nmin:Number.isFinite(o.nmin)?o.nmin:undefined,net:Object.fromEntries(Object.entries(o.net||{}).filter(([d,v])=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(v))),w:Object.fromEntries(Object.entries(o.w||{}).filter(([,v])=>typeof v==='string')),gbp:+o.gbp||0,cash:+o.cash||0,pxd:cleanNames(o.pxd),names:cleanNames(o.names),hist:cleanHist(o.hist),tx:o.tx,usd:+o.usd,eur:+o.eur,px:Object.fromEntries(Object.entries(o.px||{}).filter(([,v])=>Number.isFinite(v)&&v>=0))};
     $('imp').textContent='Zastąp dane';
     say(`Plik ma ${o.tx.length} transakcji. Kliknij „Zastąp dane”, aby nadpisać obecne.`);
   }catch{say('To nie jest poprawna kopia portfela.')}
